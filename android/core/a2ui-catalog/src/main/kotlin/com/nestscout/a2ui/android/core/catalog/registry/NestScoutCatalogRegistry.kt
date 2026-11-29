@@ -13,6 +13,14 @@ import androidx.compose.material3.a2ui.catalog.A2uiImageRenderer
 import androidx.compose.material3.a2ui.catalog.A2uiVideoRenderer
 import androidx.compose.material3.a2ui.catalog.MaterialA2uiBasicCatalogV1Defaults
 import androidx.compose.material3.a2ui.catalog.materialA2uiBasicCatalogV1
+import com.nestscout.a2ui.android.core.catalog.components.FilterRefineSheetV1A2uiComponent
+import com.nestscout.a2ui.android.core.catalog.components.FilterRefineSheetV2A2uiComponent
+import com.nestscout.a2ui.android.core.catalog.components.PropertyCardV1A2uiComponent
+import com.nestscout.a2ui.android.core.catalog.components.PropertyCardV2A2uiComponent
+import com.nestscout.a2ui.android.core.catalog.components.PropertyComparisonTableV1A2uiComponent
+import com.nestscout.a2ui.android.core.catalog.components.PropertyComparisonTableV2A2uiComponent
+import com.nestscout.a2ui.android.core.catalog.components.VisitRequestFormV1A2uiComponent
+import com.nestscout.a2ui.android.core.catalog.components.VisitRequestFormV2A2uiComponent
 import com.nestscout.a2ui.android.core.catalog.components.common.VerifiedPropertyImage
 import com.nestscout.a2ui.android.core.security.ImageUrlAllowlist
 import com.nestscout.a2ui.contract.protocol.A2uiCatalogIds
@@ -55,8 +63,8 @@ enum class CatalogMode {
  * Assembles strictly allowlisted Material 3 + NestScout `v1`/`v2` catalogs for `A2uiMessageProcessor`.
  */
 class NestScoutCatalogRegistry(
-    private val v1Components: List<A2uiComponent> = emptyList(),
-    private val v2Components: List<A2uiComponent> = emptyList(),
+    private val v1Components: List<A2uiComponent> = DEFAULT_V1_COMPONENTS,
+    private val v2Components: List<A2uiComponent> = DEFAULT_V2_COMPONENTS,
     private val urlAllowlist: ImageUrlAllowlist = ImageUrlAllowlist(),
     private val onAllowedExternalUrlRequested: ((String) -> Unit)? = null,
 ) {
@@ -133,4 +141,20 @@ class NestScoutCatalogRegistry(
 
     fun createMessageProcessor(mode: CatalogMode = CatalogMode.V1_AND_V2): EngineMessageProcessor =
         A2uiMessageProcessor(catalogs = buildCatalogs(mode))
+
+    companion object {
+        val DEFAULT_V1_COMPONENTS: List<A2uiComponent> = listOf(
+            PropertyCardV1A2uiComponent,
+            PropertyComparisonTableV1A2uiComponent,
+            FilterRefineSheetV1A2uiComponent,
+            VisitRequestFormV1A2uiComponent,
+        )
+
+        val DEFAULT_V2_COMPONENTS: List<A2uiComponent> = listOf(
+            PropertyCardV2A2uiComponent,
+            PropertyComparisonTableV2A2uiComponent,
+            FilterRefineSheetV2A2uiComponent,
+            VisitRequestFormV2A2uiComponent,
+        )
+    }
 }
