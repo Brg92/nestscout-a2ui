@@ -1,0 +1,67 @@
+package com.nestscout.a2ui.android.feature.search
+
+import androidx.a2ui.model.processor.A2uiSurfaceModel
+import com.nestscout.a2ui.android.core.catalog.registry.CatalogMode
+import com.nestscout.a2ui.android.core.network.ErrorExchangeRecord
+import com.nestscout.a2ui.android.core.network.ReplayScenario
+import com.nestscout.a2ui.android.core.security.SafeFallbackCardSpec
+import com.nestscout.a2ui.contract.domain.SearchCriteria
+
+enum class StreamSourceMode(val label: String) {
+    OFFLINE_REPLAY("Offline Replay"),
+    LIVE_SSE("Live SSE"),
+}
+
+enum class InspectorLogLevel {
+    INFO,
+    WARNING,
+    SELF_CORRECTION,
+    ERROR,
+}
+
+data class InspectorLogEntry(
+    val id: Long,
+    val level: InspectorLogLevel,
+    val source: String,
+    val message: String,
+)
+
+enum class SearchQuickPreset(
+    val label: String,
+    val query: String,
+    val scenario: ReplayScenario,
+) {
+    SEARCH_MILAN("Appartamenti", "Bilocale luminoso Milano", ReplayScenario.SEARCH_V2_PROGRESSIVE),
+    COMPARE("Confronta", "Confronta bilocali Isola e Porta Romana", ReplayScenario.COMPARISON_V2),
+    FILTERS("Filtra", "Filtra bilocali con terrazzo e metro", ReplayScenario.FILTER_REFINE_V2),
+    VISIT("Visita", "Prenota visita per apt-01", ReplayScenario.VISIT_REQUEST_V2),
+}
+
+data class InspectorState(
+    val catalogMode: CatalogMode = CatalogMode.V1_AND_V2,
+    val streamMode: StreamSourceMode = StreamSourceMode.OFFLINE_REPLAY,
+    val selectedReplayScenario: ReplayScenario? = null,
+    val recompositionCount: Int = 0,
+    val framesReceived: Int = 0,
+    val rejectedComponentsCount: Int = 0,
+    val errorExchanges: List<ErrorExchangeRecord> = emptyList(),
+    val logs: List<InspectorLogEntry> = emptyList(),
+)
+
+data class SearchUiState(
+    val sessionId: String = DEFAULT_SESSION_ID,
+    val queryInput: String = SearchQuickPreset.SEARCH_MILAN.query,
+    val criteria: SearchCriteria = SearchCriteria(query = SearchQuickPreset.SEARCH_MILAN.query),
+    val activeSurface: A2uiSurfaceModel? = null,
+    val activeSurfaceCatalogId: String? = null,
+    val isStreaming: Boolean = false,
+    val errorMessage: String? = null,
+    val noticeMessage: String? = null,
+    val fallbackCards: List<SafeFallbackCardSpec> = emptyList(),
+    val isInspectorOpen: Boolean = false,
+    val inspector: InspectorState = InspectorState(),
+) {
+    companion object {
+        const val DEFAULT_SESSION_ID = "session-nestscout-01"
+    }
+}
