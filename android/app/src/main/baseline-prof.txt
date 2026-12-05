@@ -1,0 +1,12 @@
+# NestScout A2UI Baseline Profile — critical startup & Offline Replay paths
+HSPLcom/nestscout/a2ui/android/app/NestScoutApplication;->onCreate()V
+HSPLcom/nestscout/a2ui/android/app/AppContainer;-><init>(Landroid/content/Context;Lcom/nestscout/a2ui/android/core/network/NetworkEndpointConfig;)V
+HSPLcom/nestscout/a2ui/android/app/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/nestscout/a2ui/android/feature/search/SearchController;->submitSearch(Ljava/lang/String;)V
+HSPLcom/nestscout/a2ui/android/feature/search/SearchScreenKt;->SearchRoute(Lcom/nestscout/a2ui/android/feature/search/SearchViewModel;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+HSPLcom/nestscout/a2ui/android/core/network/OfflineReplayDataSource;->stream(Lcom/nestscout/a2ui/contract/protocol/UiStreamRequest;)Lkotlinx/coroutines/flow/Flow;
+HSPLcom/nestscout/a2ui/android/core/security/PayloadSanitizer;->sanitizeWireEvent(Lcom/nestscout/a2ui/contract/protocol/A2uiWireEvent;Lcom/nestscout/a2ui/contract/protocol/ClientCapabilities;)Lcom/nestscout/a2ui/android/core/security/WireEventSanitizationResult;
+HSPLcom/nestscout/a2ui/android/core/security/ImageUrlAllowlist;->sanitizeOrNull(Ljava/lang/String;)Ljava/lang/String;
+HSPLcom/nestscout/a2ui/android/core/catalog/registry/NestScoutCatalogRegistry;->createMessageProcessor(Lcom/nestscout/a2ui/android/core/catalog/registry/CatalogMode;)Landroidx/a2ui/model/processor/A2uiMessageProcessor;
+HSPLcom/nestscout/a2ui/android/core/catalog/registry/A2uiWireBridge;->toEngineMessage(Lcom/nestscout/a2ui/contract/protocol/A2uiWireEvent;)Landroidx/a2ui/model/protocol/A2uiServerToClientMessage;
+HSPLcom/nestscout/a2ui/android/core/catalog/theme/NestScoutThemeKt;->NestScoutTheme(ZZLcom/nestscout/a2ui/android/core/catalog/theme/NestScoutSpacing;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
