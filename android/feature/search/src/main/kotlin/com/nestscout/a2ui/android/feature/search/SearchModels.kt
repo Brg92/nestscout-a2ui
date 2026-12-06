@@ -87,7 +87,7 @@ data class BookedVisit(
     val visitMode: String,
 )
 
-data class SearchUiState(data class SearchUiState(
+data class SearchUiState(
     val sessionId: String = DEFAULT_SESSION_ID,
     val queryInput: String = SearchQuickPreset.SEARCH_MILAN.query,
     val criteria: SearchCriteria = SearchCriteria(query = SearchQuickPreset.SEARCH_MILAN.query),
