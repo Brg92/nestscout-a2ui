@@ -1,9 +1,8 @@
 package com.nestscout.a2ui.server.planner
 
-import com.nestscout.a2ui.contract.protocol.UiStreamRequest
+import com.nestscout.a2ui.server.config.PlannerProvider
 import com.nestscout.a2ui.server.config.ServerConfig
 import com.nestscout.a2ui.server.repository.PropertyRepository
-import com.nestscout.a2ui.server.security.NegotiatedCatalog
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
@@ -76,61 +75,30 @@ internal data class RemoteStructuredPlan(
  */
 class HttpStructuredUiPlanner(
     private val apiKey: String,
-    private val repository: PropertyRepository,
+    repository: PropertyRepository,
     private val httpClient: HttpClient,
     private val baseUrl: String = ServerConfig.DEFAULT_PLANNER_BASE_URL,
     private val modelId: String = ServerConfig.DEFAULT_PLANNER_MODEL_ID,
-    private val fallbackPlanner: UiPlanner? = null,
-) : UiPlanner {
-
-    private val localActionDelegate = MockUiPlanner(repository)
-
-    private val envelopeJson = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        explicitNulls = false
-    }
-
-    private val strictPlanJson = Json {
-        ignoreUnknownKeys = false
-        isLenient = false
-        encodeDefaults = true
-    }
+    fallbackPlanner: UiPlanner? = null,
+) : AbstractRemoteUiPlanner(repository, fallbackPlanner) {
 
     init {
         require(apiKey.isNotBlank()) { "API key must not be blank for HttpStructuredUiPlanner" }
     }
 
-    override suspend fun plan(
-        request: UiStreamRequest,
-        negotiated: NegotiatedCatalog,
-    ): UiTurnPlan {
-        // UI mutations and deterministic actions are always validated and resolved locally.
-        request.actionEvent?.let { action ->
-            return localActionDelegate.resolveActionEvent(request, action, negotiated)
-        }
-
-        val candidates = repository.searchScored(request.criteria, request.query)
-            .ifEmpty { repository.searchScored(request.criteria) }
-            .take(MAX_CANDIDATE_CONTEXT)
-
+    override suspend fun requestStructuredPlan(
+        systemDirective: String,
+        turnPrompt: String,
+    ): String {
         val endpoint = "${baseUrl.trimEnd('/')}/v1beta/models/$modelId:generateContent"
         val requestPayload = GenerateContentRequest(
             systemInstruction = ContentEnvelope(
-                parts = listOf(
-                    TextPart(
-                        text = buildSystemDirective(negotiated.maxComparisonItems),
-                    ),
-                ),
+                parts = listOf(TextPart(text = systemDirective)),
             ),
             contents = listOf(
                 ContentEnvelope(
                     role = "user",
-                    parts = listOf(
-                        TextPart(
-                            text = buildTurnPrompt(request, candidates.map { it.listing.id to it.matchScore }),
-                        ),
-                    ),
+                    parts = listOf(TextPart(text = turnPrompt)),
                 ),
             ),
             generationConfig = StructuredGenerationConfig(
@@ -140,110 +108,32 @@ class HttpStructuredUiPlanner(
             ),
         )
 
-        return try {
-            val response = httpClient.post(endpoint) {
-                header(API_KEY_HEADER, apiKey)
-                contentType(ContentType.Application.Json)
-                setBody(requestPayload)
-            }
-
-            if (!response.status.isSuccess()) {
-                throw PlannerUpstreamException("Upstream planner returned HTTP ${response.status.value}")
-            }
-
-            val parsedEnvelope = envelopeJson.decodeFromString(
-                GenerateContentResponse.serializer(),
-                response.bodyAsText(),
-            )
-            val rawPlanJson = parsedEnvelope.candidates
-                .firstOrNull()
-                ?.content
-                ?.parts
-                ?.firstOrNull()
-                ?.text
-                ?.takeIf { it.isNotBlank() }
-                ?: throw PlannerUpstreamException("Upstream structured response did not contain a text part")
-
-            val decoded = strictPlanJson.decodeFromString(RemoteStructuredPlan.serializer(), rawPlanJson)
-            sanitizeRemotePlan(decoded, negotiated)
-        } catch (ex: Exception) {
-            val wrapped = ex as? PlannerUpstreamException
-                ?: PlannerUpstreamException("Failed to obtain structured UI plan: ${ex.message}", ex)
-            fallbackPlanner?.plan(request, negotiated) ?: throw wrapped
-        }
-    }
-
-    private fun sanitizeRemotePlan(
-        remote: RemoteStructuredPlan,
-        negotiated: NegotiatedCatalog,
-    ): UiTurnPlan {
-        val verifiedSelections = remote.selections
-            .distinctBy { it.propertyId }
-            .filter { repository.findById(it.propertyId) != null }
-            .map { it.copy(matchScore = it.matchScore.coerceIn(0, 100)) }
-
-        val effectiveIntent = if (remote.intent == PlannedIntent.VISIT_CONFIRMED) {
-            // Confirmations can never originate from unstructured queries without a verified submission.
-            PlannedIntent.VISIT_FORM
-        } else {
-            remote.intent
+        val response = httpClient.post(endpoint) {
+            header(API_KEY_HEADER, apiKey)
+            contentType(ContentType.Application.Json)
+            setBody(requestPayload)
         }
 
-        val cappedSelections = when (effectiveIntent) {
-            PlannedIntent.COMPARISON -> verifiedSelections.take(negotiated.maxComparisonItems)
-            else -> verifiedSelections.take(MockUiPlanner.MAX_SEARCH_CARDS)
+        if (!response.status.isSuccess()) {
+            throw PlannerUpstreamException("Upstream planner returned HTTP ${response.status.value}")
         }
 
-        val surfaceId = when (effectiveIntent) {
-            PlannedIntent.COMPARISON -> MockUiPlanner.SURFACE_COMPARISON
-            PlannedIntent.VISIT_FORM -> MockUiPlanner.SURFACE_VISIT
-            else -> MockUiPlanner.SURFACE_SEARCH
-        }
-
-        val verifiedVisitId = remote.targetVisitPropertyId
-            ?.takeIf { repository.findById(it) != null }
-            ?: cappedSelections.firstOrNull()?.propertyId
-
-        val verifiedWinner = remote.winnerPropertyId
-            ?.takeIf { winner -> cappedSelections.any { it.propertyId == winner } }
-
-        return UiTurnPlan(
-            surfaceId = surfaceId,
-            intent = effectiveIntent,
-            summaryBanner = remote.summaryBanner.trim().ifEmpty { "Risultati certificati disponibili" }.take(180),
-            selections = cappedSelections,
-            showFilterSheet = remote.showFilterSheet || (effectiveIntent == PlannedIntent.FILTER_REFINE),
-            winnerPropertyId = verifiedWinner,
-            targetVisitPropertyId = verifiedVisitId,
-            agencyNote = remote.agencyNote?.trim()?.take(160),
+        val parsedEnvelope = envelopeJson.decodeFromString(
+            GenerateContentResponse.serializer(),
+            response.bodyAsText(),
         )
-    }
-
-    private fun buildSystemDirective(maxComparisonItems: Int): String =
-        "Select property IDs strictly from the supplied certified catalog digest. " +
-            "Never invent IDs or factual prices. Comparison views support at most $maxComparisonItems items."
-
-    private fun buildTurnPrompt(
-        request: UiStreamRequest,
-        scoredIds: List<Pair<String, Int>>,
-    ): String {
-        val digest = scoredIds.mapNotNull { (id, score) ->
-            val listing = repository.findById(id) ?: return@mapNotNull null
-            "${listing.id}|${listing.neighborhood}|rooms=${listing.rooms}|sqm=${listing.sqm}|" +
-                "eur=${listing.priceEur}|energy=${listing.energyClass}|score=$score"
-        }.joinToString("\n")
-
-        return buildString {
-            appendLine("Query: ${request.query}")
-            appendLine("Criteria: ${request.criteria}")
-            appendLine("CertifiedCandidates:")
-            append(digest)
-        }
+        return parsedEnvelope.candidates
+            .firstOrNull()
+            ?.content
+            ?.parts
+            ?.firstOrNull()
+            ?.text
+            ?.takeIf { it.isNotBlank() }
+            ?: throw PlannerUpstreamException("Upstream structured response did not contain a text part")
     }
 
     companion object {
         const val API_KEY_HEADER = "x-goog-api-key"
-        private const val MAX_CANDIDATE_CONTEXT = 12
 
         val RESPONSE_JSON_SCHEMA: JsonObject = buildJsonObject {
             put("\$schema", "https://json-schema.org/draft/2020-12/schema")
@@ -348,13 +238,23 @@ object UiPlannerFactory {
             return mockPlanner
         }
         val client = httpClient ?: HttpStructuredUiPlanner.createDefaultHttpClient()
-        return HttpStructuredUiPlanner(
-            apiKey = requireNotNull(config.remoteApiKey),
-            repository = repository,
-            httpClient = client,
-            baseUrl = config.plannerBaseUrl,
-            modelId = config.plannerModelId,
-            fallbackPlanner = mockPlanner,
-        )
+        return when (config.plannerProvider) {
+            PlannerProvider.GEMINI -> HttpStructuredUiPlanner(
+                apiKey = requireNotNull(config.remoteApiKey),
+                repository = repository,
+                httpClient = client,
+                baseUrl = config.plannerBaseUrl,
+                modelId = config.plannerModelId,
+                fallbackPlanner = mockPlanner,
+            )
+            PlannerProvider.OPENAI_COMPATIBLE -> OpenAiCompatibleUiPlanner(
+                repository = repository,
+                httpClient = client,
+                apiKey = config.remoteApiKey,
+                baseUrl = config.plannerBaseUrl,
+                modelId = config.plannerModelId,
+                fallbackPlanner = mockPlanner,
+            )
+        }
     }
 }

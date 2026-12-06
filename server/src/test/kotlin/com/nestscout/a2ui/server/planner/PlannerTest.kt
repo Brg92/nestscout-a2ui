@@ -7,6 +7,7 @@ import com.nestscout.a2ui.contract.protocol.ClientCapabilities
 import com.nestscout.a2ui.contract.protocol.UiActionEvent
 import com.nestscout.a2ui.contract.protocol.UiStreamRequest
 import com.nestscout.a2ui.contract.protocol.VisitRequestSubmission
+import com.nestscout.a2ui.server.config.PlannerProvider
 import com.nestscout.a2ui.server.config.ServerConfig
 import com.nestscout.a2ui.server.repository.PropertyRepository
 import com.nestscout.a2ui.server.security.CapabilityNegotiator
@@ -242,5 +243,105 @@ class PlannerTest {
         )
         assertEquals(PlannedIntent.SEARCH_RESULTS, plan.intent)
         assertTrue(plan.selections.isNotEmpty())
+    }
+
+    @Test
+    fun `ServerConfig supports openai-compatible provider with or without API key`() {
+        val ollamaCfg = ServerConfig.fromEnv(
+            mapOf(
+                "A2UI_MOCK_MODE" to "false",
+                "PLANNER_PROVIDER" to "openai",
+                "PLANNER_API_BASE_URL" to "http://localhost:11434/v1",
+                "PLANNER_MODEL_ID" to "llama3.2",
+            ),
+        )
+        assertFalse(ollamaCfg.mockMode)
+        assertEquals(PlannerProvider.OPENAI_COMPATIBLE, ollamaCfg.plannerProvider)
+        assertNull(ollamaCfg.remoteApiKey)
+        assertEquals("http://localhost:11434/v1", ollamaCfg.plannerBaseUrl)
+        assertEquals("llama3.2", ollamaCfg.plannerModelId)
+
+        val openAiCfg = ServerConfig.fromEnv(
+            mapOf(
+                "A2UI_MOCK_MODE" to "false",
+                "PLANNER_PROVIDER" to "openai-compatible",
+                "PLANNER_API_KEY" to "sk-test-123",
+            ),
+        )
+        assertEquals(PlannerProvider.OPENAI_COMPATIBLE, openAiCfg.plannerProvider)
+        assertEquals(ServerConfig.DEFAULT_OPENAI_BASE_URL, openAiCfg.plannerBaseUrl)
+        assertEquals(ServerConfig.DEFAULT_OPENAI_MODEL_ID, openAiCfg.plannerModelId)
+        assertTrue(UiPlannerFactory.create(openAiCfg, repository) is OpenAiCompatibleUiPlanner)
+    }
+
+    @Test
+    fun `OpenAiCompatibleUiPlanner calls chat completions, handles optional auth, strips fences and unknown IDs`() = runBlocking {
+        var capturedAuth: String? = null
+        var capturedPath: String? = null
+        var capturedBodyText: String? = null
+
+        val mockEngine = MockEngine { request ->
+            assertEquals(HttpMethod.Post, request.method)
+            capturedAuth = request.headers[HttpHeaders.Authorization]
+            capturedPath = request.url.encodedPath
+            capturedBodyText = (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+
+            val fencedJson = """
+                ```json
+                {
+                  "intent": "SEARCH_RESULTS",
+                  "summaryBanner": "Bilocali consigliati",
+                  "selections": [
+                    { "propertyId": "apt-01", "matchScore": 95 },
+                    { "propertyId": "fake-id", "matchScore": 99 }
+                  ],
+                  "showFilterSheet": false
+                }
+                ```
+            """.trimIndent()
+
+            val upstreamJson = """
+                {
+                  "choices": [
+                    {
+                      "message": {
+                        "role": "assistant",
+                        "content": ${Json.encodeToString(fencedJson)}
+                      }
+                    }
+                  ]
+                }
+            """.trimIndent()
+
+            respond(
+                content = upstreamJson,
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        val httpClient = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val openAiPlanner = OpenAiCompatibleUiPlanner(
+            repository = repository,
+            httpClient = httpClient,
+            apiKey = null,
+            baseUrl = "http://localhost:11434/v1",
+            modelId = "llama3.2",
+        )
+
+        val plan = openAiPlanner.plan(
+            request = UiStreamRequest(sessionId = "s-ollama", query = "bilocale Isola"),
+            negotiated = negotiator.negotiate(ClientCapabilities()),
+        )
+
+        assertNull(capturedAuth)
+        assertEquals("/v1/chat/completions", capturedPath)
+        val sentJson = Json.parseToJsonElement(capturedBodyText!!).jsonObject
+        assertEquals("llama3.2", sentJson["model"]!!.jsonPrimitive.content)
+        assertEquals(PlannedIntent.SEARCH_RESULTS, plan.intent)
+        assertEquals(listOf("apt-01"), plan.selections.map { it.propertyId })
     }
 }
