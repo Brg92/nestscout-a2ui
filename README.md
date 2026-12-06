@@ -28,7 +28,8 @@ nestscout-a2ui/
 - **Dual-Version A2UI Catalog (`v1` & `v2`):** `PropertyCard`, `PropertyComparisonTable`, `FilterRefineSheet`, `VisitRequestForm`, and `NeighborhoodChip` with granular skeleton loading, two-way data bindings, and an explicit confirmation gate (`explicitConfirmed == true`) before visit submission.
 - **Deterministic Server Grounding + Client Defense-in-Depth:** Factual listing fields are hydrated exclusively from `PropertyRepository` (`:server`), while `:android:core:security` enforces HTTPS URL allowlisting (images, Coil redirects, and `openUrl` links), recursive binding & DataModel sanitization, and per-node quarantine (`SafeFallbackCard`). Notice: personal visit form inputs are handled deterministically server-side and **never** sent to the LLM.
 - **Progressive SSE & Offline Replay:** Streams `createSurface` -> skeleton `updateComponents` -> hydrated `updateComponents` -> `updateDataModel` over `POST /api/v1/ui/stream`, or replays 6 deterministic `.jsonl` fixtures offline (including `malformed_attack_v2.jsonl`).
-- **Educational A2UI Inspector:** Built-in bottom sheet to toggle `v1 + v2` / `v1 only` / `Basic M3`, switch `Offline Replay` vs `Live SSE`, control replay speed (`0ms`/`250ms`/`700ms`), inspect raw JSON frames, live Data Model JSON, negotiated `ClientCapabilities`, validation/self-correction logs, and per-component recomposition counts.
+- **Friendly consumer UI:** Playful Material 3 look derived from the emerald/terracotta/slate brand palette (accent colors, Canvas mascot, match score ring, emoji-driven chips), bottom navigation (`Cerca`, `Preferiti`, `Visite`, `Profilo`) and in-app light/dark toggle.
+- **Developer Mode & Educational A2UI Inspector:** The Inspector is a developer tool, hidden from the consumer UI. Enable **Profilo -> Strumenti avanzati -> Modalità sviluppatore** (or tap the mascot logo 5 times) to show the `DEV` ribbon and the floating 🧪 button. The Inspector bottom sheet offers one-tap **Modalità demo** steps and lets you toggle `v1 + v2` / `v1 only` / `Basic M3`, switch `Offline Replay` vs `Live SSE`, control replay speed (`0ms`/`250ms`/`700ms`), inspect raw JSON frames, live Data Model JSON, negotiated `ClientCapabilities`, validation/self-correction logs, and per-component recomposition counts.
 
 ---
 
@@ -59,7 +60,7 @@ Available endpoints:
 ```bash
 ./gradlew :android:app:assembleDebug
 ```
-In debug builds, `AppContainer` defaults to `OfflineReplayDataSource` and can be switched live to `Live SSE` (`http://10.0.2.2:8080`) via the **Inspector** button in the top bar.
+In debug builds, `AppContainer` defaults to `OfflineReplayDataSource` and can be switched live to `Live SSE` (`http://10.0.2.2:8080`) via the **Inspector** (enable **Modalità sviluppatore** first, then tap the floating 🧪 button).
 
 #### Physical Device (`adb reverse` & Custom Base URL)
 When running Live SSE against `:server` on a physical device via USB:
@@ -71,11 +72,13 @@ Then set `nestscout.liveBaseUrl=http://127.0.0.1:8080` in `local.properties`, or
 ---
 
 ## Live Demo Script (5-Minute Walkthrough)
+Enable **Modalità sviluppatore** first (Profilo tab, or tap the mascot logo 5 times). Every step below is also available as a one-tap button in **Inspector -> Modalità demo**.
+
 1. **Progressive Skeleton -> Hydrate:** Open **Inspector**, set replay speed to `250ms` or `700ms`, tap **Appartamenti** to show `PropertyCardV2` rendering skeletons first and hydrating in place.
 2. **Two-Way Data Binding:** Toggle a favorite heart or tap **Visita** and fill the form; open **Inspector -> Data Model** to show live JSON state updates and **Ricomposizioni per componente** to show targeted recomposition.
 3. **Compare & Filter Refine:** Tap **Confronta** (show `showOnlyDiff` toggle) and **Filtra** (show partial refine preserving existing criteria).
 4. **Graceful Downgrade (`v1` / `Basic M3`):** Open **Inspector -> Catalogo supportato**, switch from `v1 + v2` to `v1 only` and `Basic M3`, and inspect **Capabilities** JSON.
-5. **Security Quarantine & Self-Correction:** Tap the **Attacco** quick preset (or select `malformed attack v2` in the Inspector). Show how empty IDs, unknown components, unsafe IP URLs, and `..` binding paths are isolated per-node while valid cards remain interactive, then check **Inspector -> Frame grezzi** and **Log**.
+5. **Security Quarantine & Self-Correction:** Tap the **Test sicurezza** quick preset (or select `malformed attack v2` in the Inspector). Show how empty IDs, unknown components, unsafe IP URLs, and `..` binding paths are isolated per-node while valid cards remain interactive, then check **Inspector -> Frame grezzi** and **Log**.
 
 ---
 

@@ -72,6 +72,9 @@ class SearchScreenUiTest {
                         onReplayScenarioSelected = controller::selectReplayScenario,
                         onClearInspectorLogs = controller::clearInspectorLogs,
                         onSurfaceRecomposition = controller::recordSurfaceRecomposition,
+                        onDeveloperModeChanged = controller::setDeveloperModeEnabled,
+                        onDarkThemeOverrideChanged = controller::setDarkThemeOverride,
+                        onDemoStepSelected = controller::runDemoStep,
                     )
                 }
             }
@@ -85,6 +88,17 @@ class SearchScreenUiTest {
                 .performScrollTo()
                 .assertIsDisplayed()
             assertTrue(controller.recompositionCount.value >= 1)
+
+            // Inspector is a developer tool: hidden until developer mode is enabled from Profilo.
+            onNodeWithTag("open-inspector-button").assertDoesNotExist()
+            onNodeWithTag("nav-tab-PROFILE").performClick()
+            waitForIdle()
+            onNodeWithTag("developer-mode-toggle").performScrollTo().performClick()
+            waitForIdle()
+            assertTrue(controller.uiState.value.isDeveloperModeEnabled)
+            onNodeWithTag("nav-tab-SEARCH").performClick()
+            waitForIdle()
+            onNodeWithTag("developer-mode-ribbon").assertIsDisplayed()
 
             onNodeWithTag("open-inspector-button").performClick()
             waitForIdle()

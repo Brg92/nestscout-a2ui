@@ -265,6 +265,59 @@ class SearchController(
         }
     }
 
+    fun setDeveloperModeEnabled(enabled: Boolean) {
+        if (_uiState.value.isDeveloperModeEnabled == enabled) return
+        _uiState.update { state ->
+            state.copy(
+                isDeveloperModeEnabled = enabled,
+                isInspectorOpen = if (enabled) state.isInspectorOpen else false,
+            )
+        }
+        appendLog(
+            level = InspectorLogLevel.INFO,
+            source = "DeveloperMode",
+            message = if (enabled) "Modalità sviluppatore attivata" else "Modalità sviluppatore disattivata",
+        )
+    }
+
+    fun setDarkThemeOverride(darkTheme: Boolean?) {
+        _uiState.update { state -> state.copy(darkThemeOverride = darkTheme) }
+    }
+
+    fun runDemoStep(step: InspectorDemoStep) {
+        when (step) {
+            InspectorDemoStep.SKELETON_HYDRATE -> {
+                setReplayDelayMillis(DEMO_REPLAY_DELAY_MS)
+                setInspectorOpen(false)
+                applyQuickPreset(SearchQuickPreset.SEARCH_MILAN)
+            }
+
+            InspectorDemoStep.DATA_BINDING -> {
+                setInspectorOpen(false)
+                applyQuickPreset(SearchQuickPreset.VISIT)
+            }
+
+            InspectorDemoStep.COMPARE_FILTER -> {
+                setInspectorOpen(false)
+                applyQuickPreset(SearchQuickPreset.COMPARE)
+            }
+
+            InspectorDemoStep.CATALOG_DOWNGRADE -> {
+                val next = when (_uiState.value.inspector.catalogMode) {
+                    CatalogMode.V1_AND_V2 -> CatalogMode.V1_ONLY
+                    CatalogMode.V1_ONLY -> CatalogMode.BASIC_ONLY
+                    CatalogMode.BASIC_ONLY -> CatalogMode.V1_AND_V2
+                }
+                setCatalogMode(next)
+            }
+
+            InspectorDemoStep.SECURITY_QUARANTINE -> {
+                setInspectorOpen(false)
+                applyQuickPreset(SearchQuickPreset.ATTACK)
+            }
+        }
+    }
+
     fun clearInspectorLogs() {
         _uiState.update { state ->
             state.copy(
@@ -552,6 +605,10 @@ class SearchController(
                     return
                 }
 
+                if (action.actionName == NestScoutActionNames.SUBMIT_VISIT) {
+                    recordBookedVisit(action.payload)
+                }
+
                 if (action.actionName == NestScoutActionNames.REFINE_FILTERS) {
                     val updatedCriteria = mergeCriteriaFromPayload(_uiState.value.criteria, action.payload)
                     _uiState.update { it.copy(criteria = updatedCriteria) }
@@ -624,6 +681,21 @@ class SearchController(
                     )
                 }
             }
+        }
+    }
+
+    private fun recordBookedVisit(payload: JsonObject) {
+        val visit = BookedVisit(
+            propertyId = (payload["propertyId"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            preferredDate = (payload["preferredDate"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            timeSlot = (payload["timeSlot"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            visitMode = (payload["visitMode"] as? JsonPrimitive)?.contentOrNull ?: VisitMode.IN_PERSON.name,
+        )
+        _uiState.update { state ->
+            val alreadyBooked = state.bookedVisits.any {
+                it.propertyId == visit.propertyId && it.preferredDate == visit.preferredDate
+            }
+            if (alreadyBooked) state else state.copy(bookedVisits = state.bookedVisits + visit)
         }
     }
 
@@ -745,5 +817,6 @@ class SearchController(
         private const val DEFAULT_SURFACE_ID = "nestscout-search-surface"
         private const val MAX_LOG_ENTRIES = 60
         private const val MAX_RAW_FRAMES = 15
+        private const val DEMO_REPLAY_DELAY_MS = 700L
     }
 }
