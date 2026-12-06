@@ -30,8 +30,11 @@ class NestScoutStartupBenchmark {
             pressHome()
             startActivityAndWait()
 
-            device.wait(Until.hasObject(By.text("Cerca")), 5_000)
-            device.findObject(By.text("Cerca"))?.click()
+            device.wait(
+                Until.hasObject(By.desc("Cerca")),
+                2_000,
+            ) || device.wait(Until.hasObject(By.text("Cerca")), 5_000)
+            (device.findObject(By.desc("Cerca")) ?: device.findObject(By.text("Cerca")))?.click()
             device.wait(Until.hasObject(By.textContains("Bilocale luminoso")), 5_000)
         }
     }
