@@ -297,8 +297,8 @@ fun FilterRefineSheetV2(
 }
 
 private fun amenityLabel(amenity: Amenity): String = when (amenity) {
-    Amenity.BALCONY -> "🪴 Balcone"
-    Amenity.ELEVATOR -> "🛗 Ascensore"
+    Amenity.BALCONY -> "🌿 Balcone"
+    Amenity.ELEVATOR -> "⬆️ Ascensore"
     Amenity.METRO_NEAR -> "🚇 Vicino metro"
     Amenity.TERRACE -> "☀️ Terrazzo"
     Amenity.PARKING -> "🚗 Box auto"

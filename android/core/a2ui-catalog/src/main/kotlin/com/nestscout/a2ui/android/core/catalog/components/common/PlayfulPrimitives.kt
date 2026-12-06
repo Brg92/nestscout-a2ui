@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nestscout.a2ui.android.core.catalog.theme.LocalAnimatedSkeletonEnabled
+import com.nestscout.a2ui.android.core.catalog.theme.LocalDarkThemeFlag
 import com.nestscout.a2ui.android.core.catalog.theme.NestScoutThemeTokens
 
 /**
@@ -119,11 +120,11 @@ fun MatchScoreRing(
     modifier: Modifier = Modifier,
     size: Dp = 22.dp,
 ) {
-    val accents = NestScoutThemeTokens.accents
+    val isDark = LocalDarkThemeFlag.current
     val track = MaterialTheme.colorScheme.surfaceVariant
     val progressColor = when {
         score >= 85 -> MaterialTheme.colorScheme.primary
-        score >= 70 -> accents.onSun
+        score >= 70 -> if (isDark) Color(0xFFF5C84C) else Color(0xFFD99B00)
         else -> MaterialTheme.colorScheme.secondary
     }
     val fraction = score.coerceIn(0, 100) / 100f

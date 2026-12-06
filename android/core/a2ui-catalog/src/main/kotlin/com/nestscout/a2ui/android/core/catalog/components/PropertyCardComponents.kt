@@ -139,7 +139,7 @@ fun PropertyCardV2(
     onUnsafeUrlBlocked: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    TrackCatalogRecomposition("PropertyCardV1:$propertyId")
+    TrackCatalogRecomposition("PropertyCardV2:$propertyId")
     val spacing = NestScoutThemeTokens.spacing
 
     PlayfulCardContainer(
@@ -386,7 +386,7 @@ private fun FavoritePill(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Text(
-                text = if (isFavorite) "❤️" else "🤍",
+                text = if (isFavorite) "❤️" else "♡",
                 style = MaterialTheme.typography.labelLarge,
                 color = if (isFavorite) accents.heart else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.scale(heartScale),

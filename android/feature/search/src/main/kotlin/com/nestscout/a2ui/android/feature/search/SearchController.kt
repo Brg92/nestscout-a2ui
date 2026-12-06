@@ -693,7 +693,9 @@ class SearchController(
         )
         _uiState.update { state ->
             val alreadyBooked = state.bookedVisits.any {
-                it.propertyId == visit.propertyId && it.preferredDate == visit.preferredDate
+                it.propertyId == visit.propertyId &&
+                    it.preferredDate == visit.preferredDate &&
+                    it.timeSlot == visit.timeSlot
             }
             if (alreadyBooked) state else state.copy(bookedVisits = state.bookedVisits + visit)
         }

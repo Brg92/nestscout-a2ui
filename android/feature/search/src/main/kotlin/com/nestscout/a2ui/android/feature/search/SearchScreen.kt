@@ -217,7 +217,7 @@ private fun SearchScreenContent(
                 mascotTaps = 0
                 onDeveloperModeChanged(true)
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Modalità sviluppatore attivata 🧪")
+                    snackbarHostState.showSnackbar("Modalità sviluppatore attivata $devModeEmoji")
                 }
             }
         }
@@ -325,7 +325,7 @@ private fun NestScoutTopBar(
     ) {
         if (uiState.isDeveloperModeEnabled) {
             DeveloperModeRibbon(
-                label = "🧪 Modalità sviluppatore · ${uiState.inspector.streamMode.label} · ${uiState.inspector.catalogMode.name}",
+                label = "$devModeEmoji Modalità sviluppatore · ${uiState.inspector.streamMode.label} · ${uiState.inspector.catalogMode.name}",
             )
         }
         Row(
@@ -476,7 +476,7 @@ private fun DeveloperInspectorFab(
                 }
             },
         ) {
-            Text(text = "🧪", style = MaterialTheme.typography.titleLarge)
+            Text(text = devModeEmoji, style = MaterialTheme.typography.titleLarge)
         }
     }
 }
@@ -710,7 +710,7 @@ private fun SearchSurfaceSection(
     val spacing = NestScoutThemeTokens.spacing
     if (activeSurface == null) {
         FriendlyEmptyState(
-            title = "Il tuo nido ti aspetta 🪺",
+            title = "Il tuo nido ti aspetta 🏡",
             message = "Descrivi la casa dei tuoi sogni o tocca un suggerimento qui sopra.",
             ctaLabel = "Inizia a esplorare",
             onCta = onRunDefaultSearch,
@@ -744,7 +744,7 @@ private fun FavoritesTabContent(onGoToSearch: () -> Unit) {
     TabPage(title = "I tuoi preferiti 💚") {
         FriendlyEmptyState(
             title = "Salva le case che ti piacciono",
-            message = "Tocca 🤍 Salva su un annuncio per tenerlo d'occhio durante la sessione di ricerca.",
+            message = "Tocca ♡ Salva su un annuncio per tenerlo d'occhio durante la sessione di ricerca.",
             ctaLabel = "Vai alla ricerca",
             onCta = onGoToSearch,
             ctaTag = "favorites-go-to-search",
@@ -873,7 +873,7 @@ private fun ProfileTabContent(
         )
 
         ProfileSwitchRow(
-            emoji = "🧪",
+            emoji = devModeEmoji,
             title = "Modalità sviluppatore",
             subtitle = "Debug, test e demo del rendering A2UI",
             checked = uiState.isDeveloperModeEnabled,

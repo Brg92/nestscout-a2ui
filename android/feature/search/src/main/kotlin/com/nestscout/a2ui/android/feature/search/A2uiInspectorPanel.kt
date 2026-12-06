@@ -107,7 +107,7 @@ fun A2uiInspectorPanel(
                         .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.tertiaryContainer),
                 ) {
-                    Text(text = "🧪", style = MaterialTheme.typography.titleLarge)
+                    Text(text = devModeEmoji, style = MaterialTheme.typography.titleLarge)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(

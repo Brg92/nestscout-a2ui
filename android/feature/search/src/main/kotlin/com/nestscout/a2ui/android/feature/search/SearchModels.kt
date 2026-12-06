@@ -1,5 +1,6 @@
 package com.nestscout.a2ui.android.feature.search
 
+import android.os.Build
 import androidx.a2ui.model.processor.A2uiSurfaceModel
 import com.nestscout.a2ui.android.core.catalog.registry.CatalogMode
 import com.nestscout.a2ui.android.core.network.ErrorExchangeRecord
@@ -7,6 +8,10 @@ import com.nestscout.a2ui.android.core.network.NetworkEndpointConfig
 import com.nestscout.a2ui.android.core.network.ReplayScenario
 import com.nestscout.a2ui.android.core.security.SafeFallbackCardSpec
 import com.nestscout.a2ui.contract.domain.SearchCriteria
+
+/** Emoji for developer-mode affordances (`🧪` on API 28+, fallback `🔧` on API 26–27). */
+internal val devModeEmoji: String
+    get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) "🧪" else "🔧"
 
 enum class StreamSourceMode(val label: String) {
     OFFLINE_REPLAY("Offline Replay"),
@@ -72,7 +77,7 @@ enum class InspectorDemoStep(
     val emoji: String,
     val label: String,
 ) {
-    SKELETON_HYDRATE("🦴", "Skeleton → Hydrate"),
+    SKELETON_HYDRATE("⏳", "Skeleton → Hydrate"),
     DATA_BINDING("🔗", "Data binding"),
     COMPARE_FILTER("⚖️", "Confronta & Filtra"),
     CATALOG_DOWNGRADE("⬇️", "Downgrade catalogo"),
