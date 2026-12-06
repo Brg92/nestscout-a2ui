@@ -4,18 +4,21 @@ import androidx.a2ui.compose.runtime.A2uiComponentProperties
 import androidx.a2ui.compose.runtime.A2uiComponentScope
 import androidx.a2ui.compose.runtime.A2uiProperty
 import androidx.a2ui.compose.ui.A2uiComponent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -28,13 +31,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.nestscout.a2ui.android.core.catalog.components.common.EmojiSectionLabel
 import com.nestscout.a2ui.android.core.catalog.components.common.NestScoutActionNames
 import com.nestscout.a2ui.android.core.catalog.components.common.TrackCatalogRecomposition
 import com.nestscout.a2ui.android.core.catalog.components.common.dispatchNestScoutAction
+import com.nestscout.a2ui.android.core.catalog.components.common.playfulChipColors
 import com.nestscout.a2ui.android.core.catalog.theme.NestScoutThemeTokens
 import com.nestscout.a2ui.android.core.security.PayloadSanitizer
 import com.nestscout.a2ui.contract.catalog.VisitSubmissionStatus
@@ -191,8 +198,8 @@ private fun VisitRequestFormLayout(
     val isLockedByStatus = status == VisitSubmissionStatus.SUBMITTING || status == VisitSubmissionStatus.CONFIRMED
     val canSubmit = validation is ValidationResult.Valid && !isLockedByStatus
 
-    Card(
-        shape = if (isV2) MaterialTheme.shapes.large else MaterialTheme.shapes.medium,
+    ElevatedCard(
+        shape = MaterialTheme.shapes.large,
         modifier = modifier
             .fillMaxWidth()
             .testTag(if (isV2) "visit-form-v2-$propertyId" else "visit-form-v1-$propertyId"),
@@ -202,7 +209,7 @@ private fun VisitRequestFormLayout(
             modifier = Modifier.padding(spacing.md),
         ) {
             Text(
-                text = "Prenota visita · $propertyTitle",
+                text = "📅 Prenota visita · $propertyTitle",
                 style = MaterialTheme.typography.titleMedium,
             )
 
@@ -223,51 +230,68 @@ private fun VisitRequestFormLayout(
 
             if (isV2 && status == VisitSubmissionStatus.CONFIRMED) {
                 Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    color = NestScoutThemeTokens.accents.mint,
                     modifier = Modifier.fillMaxWidth().testTag("visit-confirmed-banner"),
                 ) {
-                    Text(
-                        text = "Richiesta visita confermata per il $effectiveDate.",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(spacing.sm),
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+                        modifier = Modifier.padding(spacing.md),
+                    ) {
+                        Text(text = "🎉", style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            text = "Visita confermata!",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = NestScoutThemeTokens.accents.onMint,
+                        )
+                        Text(
+                            text = "Richiesta visita confermata per il $effectiveDate.",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NestScoutThemeTokens.accents.onMint,
+                        )
+                    }
                 }
             }
 
-            Text(text = "Date certificate disponibili", style = MaterialTheme.typography.labelLarge)
+            EmojiSectionLabel(emoji = "🗓️", text = "Date certificate disponibili")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 availableDates.forEach { date ->
                     FilterChip(
                         selected = effectiveDate == date,
                         onClick = { onDateSelected(date) },
                         label = { Text(date) },
+                        shape = CircleShape,
+                        colors = playfulChipColors(),
                         modifier = Modifier.testTag("visit-date-$date"),
                     )
                 }
             }
 
-            Text(text = "Fascia oraria", style = MaterialTheme.typography.labelLarge)
+            EmojiSectionLabel(emoji = "⏰", text = "Fascia oraria")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 VisitTimeSlot.entries.forEach { slot ->
                     FilterChip(
                         selected = selectedTimeSlot == slot,
                         onClick = { onTimeSlotSelected(slot) },
                         label = { Text(timeSlotLabel(slot)) },
+                        shape = CircleShape,
+                        colors = playfulChipColors(),
                         modifier = Modifier.testTag("visit-slot-${slot.name}"),
                     )
                 }
             }
 
             if (isV2) {
-                Text(text = "Modalità visita", style = MaterialTheme.typography.labelLarge)
+                EmojiSectionLabel(emoji = "🤝", text = "Modalità visita")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                     VisitMode.entries.forEach { mode ->
                         FilterChip(
                             selected = selectedVisitMode == mode,
                             onClick = { onVisitModeSelected(mode) },
-                            label = { Text(if (mode == VisitMode.IN_PERSON) "Di persona" else "Videochiamata") },
+                            label = { Text(if (mode == VisitMode.IN_PERSON) "🏠 Di persona" else "📹 Videochiamata") },
+                            shape = CircleShape,
+                            colors = playfulChipColors(),
                             modifier = Modifier.testTag("visit-mode-${mode.name}"),
                         )
                     }
@@ -278,6 +302,7 @@ private fun VisitRequestFormLayout(
                 value = visitorName,
                 onValueChange = onVisitorNameChanged,
                 label = { Text("Nome e cognome") },
+                shape = MaterialTheme.shapes.medium,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 isError = visitorName.isNotBlank() && visitorName.trim().length < 2,
@@ -288,6 +313,7 @@ private fun VisitRequestFormLayout(
                 value = visitorEmail,
                 onValueChange = onVisitorEmailChanged,
                 label = { Text("Email di contatto") },
+                shape = MaterialTheme.shapes.medium,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Email,
@@ -302,6 +328,7 @@ private fun VisitRequestFormLayout(
                 value = notes,
                 onValueChange = onNotesChanged,
                 label = { Text("Note opzionali") },
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().testTag("visit-notes-input"),
             )
 
@@ -309,6 +336,9 @@ private fun VisitRequestFormLayout(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f))
+                    .padding(end = spacing.sm)
                     .toggleable(
                         value = explicitConfirmed,
                         role = Role.Checkbox,
@@ -343,13 +373,14 @@ private fun VisitRequestFormLayout(
                     }
                 },
                 enabled = canSubmit,
-                modifier = Modifier.fillMaxWidth().testTag("visit-submit-button"),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("visit-submit-button"),
             ) {
                 Text(
                     text = when (status) {
                         VisitSubmissionStatus.SUBMITTING -> "Invio in corso..."
-                        VisitSubmissionStatus.CONFIRMED -> "Visita confermata"
-                        else -> "Invia richiesta confermata"
+                        VisitSubmissionStatus.CONFIRMED -> "🎉 Visita confermata"
+                        else -> "🚀 Invia richiesta confermata"
                     },
                 )
             }
@@ -358,9 +389,9 @@ private fun VisitRequestFormLayout(
 }
 
 private fun timeSlotLabel(slot: VisitTimeSlot): String = when (slot) {
-    VisitTimeSlot.MORNING -> "Mattina"
-    VisitTimeSlot.AFTERNOON -> "Pomeriggio"
-    VisitTimeSlot.EVENING -> "Sera"
+    VisitTimeSlot.MORNING -> "☀️ Mattina"
+    VisitTimeSlot.AFTERNOON -> "🌤️ Pomeriggio"
+    VisitTimeSlot.EVENING -> "🌙 Sera"
 }
 
 private fun submissionToActionMap(submission: VisitRequestSubmission): Map<String, Any?> = mapOf(

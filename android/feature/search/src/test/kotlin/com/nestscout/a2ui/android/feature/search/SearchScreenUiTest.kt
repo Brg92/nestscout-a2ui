@@ -5,8 +5,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -32,7 +33,7 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class SearchScreenUiTest {
 
     @Test
@@ -48,6 +49,7 @@ class SearchScreenUiTest {
                     assetLoader = assetLoader,
                     payloadSanitizer = PayloadSanitizer(),
                     forcedScenario = forced,
+                    dispatcher = Dispatchers.Unconfined,
                 )
             },
             liveErrorReporter = UiErrorReporter(OfflineUiErrorTransport()),
@@ -72,25 +74,46 @@ class SearchScreenUiTest {
                         onReplayScenarioSelected = controller::selectReplayScenario,
                         onClearInspectorLogs = controller::clearInspectorLogs,
                         onSurfaceRecomposition = controller::recordSurfaceRecomposition,
+                        onDeveloperModeChanged = controller::setDeveloperModeEnabled,
+                        onDarkThemeOverrideChanged = controller::setDarkThemeOverride,
+                        onDemoStepSelected = controller::runDemoStep,
                     )
                 }
             }
 
-            onNodeWithTag("search-empty-state").assertIsDisplayed()
-            onNodeWithTag("search-submit-button").performClick()
+            onNodeWithTag("search-empty-state").performScrollTo().assertIsDisplayed()
+            onNodeWithTag("search-submit-button").performScrollTo().performClick()
+            waitUntil(timeoutMillis = 5_000) {
+                !controller.uiState.value.isStreaming && controller.uiState.value.activeSurface != null
+            }
             waitForIdle()
 
             assertNull(controller.uiState.value.errorMessage)
-            onNodeWithText("Bilocale luminoso con terrazzo piantumato")
+            onAllNodesWithText("Bilocale luminoso con terrazzo piantumato")
+                .onLast()
                 .performScrollTo()
                 .assertIsDisplayed()
             assertTrue(controller.recompositionCount.value >= 1)
+
+            // Inspector is a developer tool: hidden until developer mode is enabled from Profilo.
+            onNodeWithTag("open-inspector-button").assertDoesNotExist()
+            onNodeWithTag("nav-tab-PROFILE").performClick()
+            waitForIdle()
+            onNodeWithTag("developer-mode-toggle").performScrollTo().performClick()
+            waitForIdle()
+            assertTrue(controller.uiState.value.isDeveloperModeEnabled)
+            onNodeWithTag("nav-tab-SEARCH").performClick()
+            waitForIdle()
+            onNodeWithTag("developer-mode-ribbon").assertIsDisplayed()
 
             onNodeWithTag("open-inspector-button").performClick()
             waitForIdle()
 
             onNodeWithTag("a2ui-inspector-panel").assertIsDisplayed()
-            onNodeWithTag("inspector-catalog-v1").performClick()
+            onNodeWithTag("inspector-catalog-v1").performScrollTo().performClick()
+            waitUntil(timeoutMillis = 5_000) {
+                !controller.uiState.value.isStreaming
+            }
             waitForIdle()
 
             onNodeWithTag("inspector-close-button").performClick()

@@ -9,18 +9,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.nestscout.a2ui.android.core.catalog.components.common.EmojiSectionLabel
 import com.nestscout.a2ui.android.core.catalog.components.common.NestScoutActionNames
 import com.nestscout.a2ui.android.core.catalog.components.common.TrackCatalogRecomposition
 import com.nestscout.a2ui.android.core.catalog.components.common.dispatchNestScoutAction
+import com.nestscout.a2ui.android.core.catalog.components.common.playfulChipColors
 import com.nestscout.a2ui.android.core.catalog.theme.NestScoutThemeTokens
 import com.nestscout.a2ui.contract.domain.Amenity
 import com.nestscout.a2ui.contract.domain.EnergyClass
@@ -48,8 +53,8 @@ fun FilterRefineSheetV1(
     TrackCatalogRecomposition("FilterRefineSheetV1")
     val spacing = NestScoutThemeTokens.spacing
 
-    Card(
-        shape = MaterialTheme.shapes.medium,
+    ElevatedCard(
+        shape = MaterialTheme.shapes.large,
         modifier = modifier
             .fillMaxWidth()
             .testTag("filter-sheet-v1"),
@@ -58,9 +63,9 @@ fun FilterRefineSheetV1(
             verticalArrangement = Arrangement.spacedBy(spacing.sm),
             modifier = Modifier.padding(spacing.md),
         ) {
-            Text(text = "Affina ricerca (v1)", style = MaterialTheme.typography.titleMedium)
+            EmojiSectionLabel(emoji = "🎛️", text = "Affina ricerca (v1)")
 
-            Text(text = "Budget massimo mensile", style = MaterialTheme.typography.labelLarge)
+            EmojiSectionLabel(emoji = "💶", text = "Budget massimo mensile")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 PRICE_PRESETS.forEach { preset ->
                     val selected = selectedMaxPriceEur == preset
@@ -68,12 +73,14 @@ fun FilterRefineSheetV1(
                         selected = selected,
                         onClick = { onMaxPriceChanged(if (selected) null else preset) },
                         label = { Text("EUR $preset") },
+                        shape = CircleShape,
+                        colors = playfulChipColors(),
                         modifier = Modifier.testTag("filter-v1-price-$preset"),
                     )
                 }
             }
 
-            Text(text = "Locali minimi", style = MaterialTheme.typography.labelLarge)
+            EmojiSectionLabel(emoji = "🚪", text = "Locali minimi")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 ROOM_PRESETS.forEach { rooms ->
                     val selected = selectedMinRooms == rooms
@@ -81,13 +88,15 @@ fun FilterRefineSheetV1(
                         selected = selected,
                         onClick = { onMinRoomsChanged(if (selected) null else rooms) },
                         label = { Text("${rooms}+") },
+                        shape = CircleShape,
+                        colors = playfulChipColors(),
                         modifier = Modifier.testTag("filter-v1-rooms-$rooms"),
                     )
                 }
             }
 
             if (availableNeighborhoods.isNotEmpty()) {
-                Text(text = "Quartiere", style = MaterialTheme.typography.labelLarge)
+                EmojiSectionLabel(emoji = "📍", text = "Quartiere")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                     availableNeighborhoods.forEach { zone ->
                         val selected = selectedNeighborhood == zone
@@ -95,6 +104,8 @@ fun FilterRefineSheetV1(
                             selected = selected,
                             onClick = { onNeighborhoodChanged(if (selected) null else zone) },
                             label = { Text(zone) },
+                            shape = CircleShape,
+                            colors = playfulChipColors(),
                             modifier = Modifier.testTag("filter-v1-zone-$zone"),
                         )
                     }
@@ -103,9 +114,10 @@ fun FilterRefineSheetV1(
 
             Button(
                 onClick = onApplyFilters,
-                modifier = Modifier.fillMaxWidth().testTag("filter-v1-apply"),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("filter-v1-apply"),
             ) {
-                Text("Applica filtri")
+                Text("✅ Applica filtri")
             }
         }
     }
@@ -136,7 +148,7 @@ fun FilterRefineSheetV2(
     TrackCatalogRecomposition("FilterRefineSheetV1")
     val spacing = NestScoutThemeTokens.spacing
 
-    Card(
+    ElevatedCard(
         shape = MaterialTheme.shapes.large,
         modifier = modifier
             .fillMaxWidth()
@@ -146,9 +158,9 @@ fun FilterRefineSheetV2(
             verticalArrangement = Arrangement.spacedBy(spacing.sm),
             modifier = Modifier.padding(spacing.md),
         ) {
-            Text(text = "Affina ricerca certificata", style = MaterialTheme.typography.titleMedium)
+            EmojiSectionLabel(emoji = "🎛️", text = "Affina ricerca certificata")
 
-            Text(text = "Budget massimo mensile", style = MaterialTheme.typography.labelLarge)
+            EmojiSectionLabel(emoji = "💶", text = "Budget massimo mensile")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 PRICE_PRESETS.forEach { preset ->
                     val selected = selectedMaxPriceEur == preset
@@ -156,12 +168,14 @@ fun FilterRefineSheetV2(
                         selected = selected,
                         onClick = { onMaxPriceChanged(if (selected) null else preset) },
                         label = { Text("EUR $preset") },
+                        shape = CircleShape,
+                        colors = playfulChipColors(),
                         modifier = Modifier.testTag("filter-v2-price-$preset"),
                     )
                 }
             }
 
-            Text(text = "Locali minimi", style = MaterialTheme.typography.labelLarge)
+            EmojiSectionLabel(emoji = "🚪", text = "Locali minimi")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 ROOM_PRESETS.forEach { rooms ->
                     val selected = selectedMinRooms == rooms
@@ -169,12 +183,14 @@ fun FilterRefineSheetV2(
                         selected = selected,
                         onClick = { onMinRoomsChanged(if (selected) null else rooms) },
                         label = { Text("${rooms}+") },
+                        shape = CircleShape,
+                        colors = playfulChipColors(),
                         modifier = Modifier.testTag("filter-v2-rooms-$rooms"),
                     )
                 }
             }
 
-            Text(text = "Superficie minima", style = MaterialTheme.typography.labelLarge)
+            EmojiSectionLabel(emoji = "📐", text = "Superficie minima")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 SQM_PRESETS.forEach { sqm ->
                     val selected = selectedMinSqm == sqm
@@ -182,13 +198,15 @@ fun FilterRefineSheetV2(
                         selected = selected,
                         onClick = { onMinSqmChanged(if (selected) null else sqm) },
                         label = { Text("${sqm}+ mq") },
+                        shape = CircleShape,
+                        colors = playfulChipColors(),
                         modifier = Modifier.testTag("filter-v2-sqm-$sqm"),
                     )
                 }
             }
 
             if (availableNeighborhoods.isNotEmpty()) {
-                Text(text = "Quartiere", style = MaterialTheme.typography.labelLarge)
+                EmojiSectionLabel(emoji = "📍", text = "Quartiere")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                     availableNeighborhoods.forEach { zone ->
                         val selected = selectedNeighborhood == zone
@@ -196,13 +214,15 @@ fun FilterRefineSheetV2(
                             selected = selected,
                             onClick = { onNeighborhoodChanged(if (selected) null else zone) },
                             label = { Text(zone) },
+                            shape = CircleShape,
+                            colors = playfulChipColors(),
                             modifier = Modifier.testTag("filter-v2-zone-$zone"),
                         )
                     }
                 }
             }
 
-            Text(text = "Classe energetica", style = MaterialTheme.typography.labelLarge)
+            EmojiSectionLabel(emoji = "⚡", text = "Classe energetica")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 QUICK_ENERGY_CLASSES.forEach { cls ->
                     val selected = cls.name in selectedEnergyClasses
@@ -217,12 +237,19 @@ fun FilterRefineSheetV2(
                             onEnergyClassesChanged(updated)
                         },
                         label = { Text(cls.name) },
+                        shape = CircleShape,
+                        colors = NestScoutThemeTokens.energyBadgePalette(cls).let { palette ->
+                            playfulChipColors(
+                                selectedContainer = palette.contentColor,
+                                selectedContent = palette.containerColor,
+                            )
+                        },
                         modifier = Modifier.testTag("filter-v2-energy-${cls.name}"),
                     )
                 }
             }
 
-            Text(text = "Dotazioni", style = MaterialTheme.typography.labelLarge)
+            EmojiSectionLabel(emoji = "✨", text = "Dotazioni")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 Amenity.entries.forEach { amenity ->
                     val selected = amenity.name in selectedAmenities
@@ -237,18 +264,22 @@ fun FilterRefineSheetV2(
                             onAmenitiesChanged(updated)
                         },
                         label = { Text(amenityLabel(amenity)) },
+                        shape = CircleShape,
+                        colors = playfulChipColors(),
                         modifier = Modifier.testTag("filter-v2-amenity-${amenity.name}"),
                     )
                 }
             }
 
-            Text(text = "Ordinamento", style = MaterialTheme.typography.labelLarge)
+            EmojiSectionLabel(emoji = "↕️", text = "Ordinamento")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 SortOrder.entries.forEach { order ->
                     FilterChip(
                         selected = selectedSortBy == order.name,
                         onClick = { onSortByChanged(order.name) },
                         label = { Text(sortLabel(order)) },
+                        shape = CircleShape,
+                        colors = playfulChipColors(),
                         modifier = Modifier.testTag("filter-v2-sort-${order.name}"),
                     )
                 }
@@ -256,21 +287,22 @@ fun FilterRefineSheetV2(
 
             Button(
                 onClick = onApplyFilters,
-                modifier = Modifier.fillMaxWidth().testTag("filter-v2-apply"),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("filter-v2-apply"),
             ) {
-                Text("Mostra $matchingCount immobili")
+                Text("🏠 Mostra $matchingCount immobili")
             }
         }
     }
 }
 
 private fun amenityLabel(amenity: Amenity): String = when (amenity) {
-    Amenity.BALCONY -> "Balcone"
-    Amenity.ELEVATOR -> "Ascensore"
-    Amenity.METRO_NEAR -> "Vicino metro"
-    Amenity.TERRACE -> "Terrazzo"
-    Amenity.PARKING -> "Box auto"
-    Amenity.AIR_CONDITIONING -> "Aria cond."
+    Amenity.BALCONY -> "🌿 Balcone"
+    Amenity.ELEVATOR -> "⬆️ Ascensore"
+    Amenity.METRO_NEAR -> "🚇 Vicino metro"
+    Amenity.TERRACE -> "☀️ Terrazzo"
+    Amenity.PARKING -> "🚗 Box auto"
+    Amenity.AIR_CONDITIONING -> "❄️ Aria cond."
 }
 
 private fun sortLabel(order: SortOrder): String = when (order) {

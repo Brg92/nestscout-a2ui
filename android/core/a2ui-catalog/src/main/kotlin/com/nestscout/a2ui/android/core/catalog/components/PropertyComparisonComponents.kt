@@ -4,27 +4,32 @@ import androidx.a2ui.compose.runtime.A2uiComponentProperties
 import androidx.a2ui.compose.runtime.A2uiComponentScope
 import androidx.a2ui.compose.runtime.A2uiProperty
 import androidx.a2ui.compose.ui.A2uiComponent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import com.nestscout.a2ui.android.core.catalog.components.common.AccentPill
+import com.nestscout.a2ui.android.core.catalog.components.common.EmojiSectionLabel
 import com.nestscout.a2ui.android.core.catalog.components.common.EnergyClassBadge
 import com.nestscout.a2ui.android.core.catalog.components.common.NestScoutActionNames
 import com.nestscout.a2ui.android.core.catalog.components.common.TrackCatalogRecomposition
 import com.nestscout.a2ui.android.core.catalog.components.common.dispatchNestScoutAction
+import com.nestscout.a2ui.android.core.catalog.components.common.playfulChipColors
 import com.nestscout.a2ui.android.core.catalog.theme.NestScoutThemeTokens
 import com.nestscout.a2ui.contract.catalog.ComparisonItemV1
 import com.nestscout.a2ui.contract.catalog.ComparisonItemV2
@@ -50,8 +55,8 @@ fun PropertyComparisonTableV1(
     val spacing = NestScoutThemeTokens.spacing
     val bounded = items.take(2)
 
-    Card(
-        shape = MaterialTheme.shapes.medium,
+    ElevatedCard(
+        shape = MaterialTheme.shapes.large,
         modifier = modifier
             .fillMaxWidth()
             .testTag("comparison-table-v1"),
@@ -60,10 +65,7 @@ fun PropertyComparisonTableV1(
             verticalArrangement = Arrangement.spacedBy(spacing.sm),
             modifier = Modifier.padding(spacing.md),
         ) {
-            Text(
-                text = "Confronto appartamenti (v1)",
-                style = MaterialTheme.typography.titleMedium,
-            )
+            EmojiSectionLabel(emoji = "⚖️", text = "Confronto appartamenti (v1)")
             Row(
                 horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                 modifier = Modifier.fillMaxWidth(),
@@ -96,11 +98,12 @@ fun PropertyComparisonTableV1(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 bounded.forEach { item ->
-                    OutlinedButton(
+                    Button(
                         onClick = { onRequestVisit(item.propertyId) },
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.weight(1f).testTag("comparison-v1-visit-${item.propertyId}"),
                     ) {
-                        Text("Visita")
+                        Text("📅 Visita")
                     }
                 }
             }
@@ -133,7 +136,7 @@ fun PropertyComparisonTableV2(
     )
     val visibleRows = if (showOnlyDiff) allRows.filter { it.hasDifferences } else allRows
 
-    Card(
+    ElevatedCard(
         shape = MaterialTheme.shapes.large,
         modifier = modifier
             .fillMaxWidth()
@@ -148,14 +151,16 @@ fun PropertyComparisonTableV2(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = "Confronto certificato",
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                EmojiSectionLabel(emoji = "⚖️", text = "Confronto certificato")
                 FilterChip(
                     selected = showOnlyDiff,
                     onClick = { onToggleShowOnlyDiff(!showOnlyDiff) },
                     label = { Text("Solo differenze") },
+                    shape = CircleShape,
+                    colors = playfulChipColors(
+                        selectedContainer = MaterialTheme.colorScheme.tertiary,
+                        selectedContent = MaterialTheme.colorScheme.onTertiary,
+                    ),
                     modifier = Modifier.testTag("comparison-show-only-diff-toggle"),
                 )
             }
@@ -170,18 +175,13 @@ fun PropertyComparisonTableV2(
                         modifier = Modifier.weight(1f),
                     ) {
                         if (highlightBestValue && winnerPropertyId == item.propertyId) {
-                            Surface(
-                                shape = MaterialTheme.shapes.extraSmall,
-                                color = MaterialTheme.colorScheme.primaryContainer,
+                            AccentPill(
+                                text = "Miglior valore",
+                                emoji = "🏆",
+                                containerColor = NestScoutThemeTokens.accents.sun,
+                                contentColor = NestScoutThemeTokens.accents.onSun,
                                 modifier = Modifier.testTag("winner-badge-${item.propertyId}"),
-                            ) {
-                                Text(
-                                    text = "Miglior valore",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = spacing.xs, vertical = spacing.xxs),
-                                )
-                            }
+                            )
                         }
                         Text(
                             text = item.title,
@@ -203,11 +203,12 @@ fun PropertyComparisonTableV2(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 bounded.forEach { item ->
-                    OutlinedButton(
+                    Button(
                         onClick = { onRequestVisit(item.propertyId) },
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.weight(1f).testTag("comparison-v2-visit-${item.propertyId}"),
                     ) {
-                        Text("Visita")
+                        Text("📅 Visita")
                     }
                 }
             }
@@ -222,7 +223,16 @@ private fun MetricRowView(row: ComparisonMetricRow) {
         verticalArrangement = Arrangement.spacedBy(spacing.xxs),
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("comparison-row-${row.key}"),
+            .testTag("comparison-row-${row.key}")
+            .clip(MaterialTheme.shapes.small)
+            .background(
+                if (row.hasDifferences) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                },
+            )
+            .padding(horizontal = spacing.sm, vertical = spacing.xs),
     ) {
         Text(
             text = row.label,
@@ -237,6 +247,7 @@ private fun MetricRowView(row: ComparisonMetricRow) {
                 Text(
                     text = value,
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
             }

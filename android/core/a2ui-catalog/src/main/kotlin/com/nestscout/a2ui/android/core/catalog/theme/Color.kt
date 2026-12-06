@@ -90,6 +90,60 @@ internal val NestScoutDarkColorScheme = darkColorScheme(
     onSurfaceVariant = OnNeutralVariantDark,
 )
 
+/**
+ * Playful accent palette derived from the emerald / terracotta / slate brand colors.
+ * Used for preset chips, highlight tags, match score rings, hero gradients and
+ * developer-mode affordances. Brand roles in the M3 color scheme stay unchanged.
+ */
+@Immutable
+data class NestScoutAccents(
+    val mint: Color,
+    val onMint: Color,
+    val coral: Color,
+    val onCoral: Color,
+    val sun: Color,
+    val onSun: Color,
+    val sky: Color,
+    val onSky: Color,
+    val heart: Color,
+    val heroGradient: List<Color>,
+    val devContainer: Color,
+    val onDevContainer: Color,
+    val devStripe: Color,
+)
+
+val NestScoutLightAccents = NestScoutAccents(
+    mint = Color(0xFF8FE3C4),
+    onMint = Color(0xFF00382A),
+    coral = Color(0xFFF6B39A),
+    onCoral = Color(0xFF4A1B08),
+    sun = Color(0xFFF8E08A),
+    onSun = Color(0xFF3D3300),
+    sky = Color(0xFFADD6F0),
+    onSky = Color(0xFF0B3346),
+    heart = Color(0xFFE5484D),
+    heroGradient = listOf(EmeraldContainerLight, SlateContainerLight, TerracottaContainerLight),
+    devContainer = SlateTertiaryLight,
+    onDevContainer = OnSlateTertiaryLight,
+    devStripe = Color(0xFFF8E08A),
+)
+
+val NestScoutDarkAccents = NestScoutAccents(
+    mint = Color(0xFF2E7D62),
+    onMint = Color(0xFFD6FFEE),
+    coral = Color(0xFF8A4B33),
+    onCoral = Color(0xFFFFE3D8),
+    sun = Color(0xFF7A6A1E),
+    onSun = Color(0xFFFFF4C2),
+    sky = Color(0xFF2F5A70),
+    onSky = Color(0xFFDDF2FF),
+    heart = Color(0xFFFF6B6E),
+    heroGradient = listOf(EmeraldContainerDark, SlateContainerDark, TerracottaContainerDark),
+    devContainer = SlateContainerDark,
+    onDevContainer = OnSlateContainerDark,
+    devStripe = Color(0xFF7A6A1E),
+)
+
 @Immutable
 data class EnergyBadgePalette(
     val containerColor: Color,

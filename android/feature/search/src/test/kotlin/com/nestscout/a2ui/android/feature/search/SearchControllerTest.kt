@@ -27,6 +27,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -70,6 +71,37 @@ class SearchControllerTest {
         assertEquals(4, state.inspector.framesReceived)
         assertEquals(0, state.inspector.rejectedComponentsCount)
         assertTrue(state.inspector.logs.isNotEmpty())
+    }
+
+    @Test
+    fun developerMode_disablingClosesInspector_andDemoStepDowngradesCatalog() = runTest(UnconfinedTestDispatcher()) {
+        val controller = createController(this)
+        assertFalse(controller.uiState.value.isDeveloperModeEnabled)
+
+        controller.setDeveloperModeEnabled(true)
+        controller.setInspectorOpen(true)
+        assertTrue(controller.uiState.value.isDeveloperModeEnabled)
+        assertTrue(controller.uiState.value.isInspectorOpen)
+
+        controller.runDemoStep(InspectorDemoStep.CATALOG_DOWNGRADE)
+        advanceUntilIdle()
+        assertEquals(CatalogMode.V1_ONLY, controller.uiState.value.inspector.catalogMode)
+
+        controller.setDeveloperModeEnabled(false)
+        assertFalse(controller.uiState.value.isDeveloperModeEnabled)
+        assertFalse(controller.uiState.value.isInspectorOpen)
+    }
+
+    @Test
+    fun darkThemeOverride_isStoredInUiState() = runTest(UnconfinedTestDispatcher()) {
+        val controller = createController(this)
+        assertEquals(null, controller.uiState.value.darkThemeOverride)
+
+        controller.setDarkThemeOverride(true)
+        assertEquals(true, controller.uiState.value.darkThemeOverride)
+
+        controller.setDarkThemeOverride(null)
+        assertEquals(null, controller.uiState.value.darkThemeOverride)
     }
 
     @Test

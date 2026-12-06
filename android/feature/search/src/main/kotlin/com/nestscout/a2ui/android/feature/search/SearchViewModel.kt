@@ -30,6 +30,9 @@ class SearchViewModel(
     fun setInspectorOpen(open: Boolean) = controller.setInspectorOpen(open)
     fun clearInspectorLogs() = controller.clearInspectorLogs()
     fun recordSurfaceRecomposition() = controller.recordSurfaceRecomposition()
+    fun setDeveloperModeEnabled(enabled: Boolean) = controller.setDeveloperModeEnabled(enabled)
+    fun setDarkThemeOverride(darkTheme: Boolean?) = controller.setDarkThemeOverride(darkTheme)
+    fun runDemoStep(step: InspectorDemoStep) = controller.runDemoStep(step)
 
     companion object {
         fun factory(

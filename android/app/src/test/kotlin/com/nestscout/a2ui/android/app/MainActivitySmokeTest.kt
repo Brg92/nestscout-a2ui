@@ -2,6 +2,8 @@ package com.nestscout.a2ui.android.app
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -13,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class MainActivitySmokeTest {
 
     @get:Rule
@@ -21,13 +23,18 @@ class MainActivitySmokeTest {
 
     @Test
     fun mainActivity_launchesSearchRoute_andHydratesOfflineReplay() {
-        composeRule.onNodeWithText("NestScout A2UI").assertIsDisplayed()
-        composeRule.onNodeWithTag("search-empty-state").assertIsDisplayed()
+        composeRule.onNodeWithText("NestScout").assertIsDisplayed()
+        composeRule.onNodeWithTag("search-empty-state").performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithTag("search-submit-button").performClick()
+        composeRule.onNodeWithTag("search-submit-button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Bilocale luminoso con terrazzo piantumato")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Bilocale luminoso con terrazzo piantumato")
+        composeRule.onAllNodesWithText("Bilocale luminoso con terrazzo piantumato")
+            .onLast()
             .performScrollTo()
             .assertIsDisplayed()
     }
