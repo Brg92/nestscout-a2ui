@@ -22,7 +22,7 @@ class MainActivitySmokeTest {
     @Test
     fun mainActivity_launchesSearchRoute_andHydratesOfflineReplay() {
         composeRule.onNodeWithText("NestScout").assertIsDisplayed()
-        composeRule.onNodeWithTag("search-empty-state").assertIsDisplayed()
+        composeRule.onNodeWithTag("search-empty-state").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("search-submit-button").performClick()
         composeRule.waitForIdle()

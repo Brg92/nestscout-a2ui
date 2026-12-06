@@ -79,7 +79,7 @@ class SearchScreenUiTest {
                 }
             }
 
-            onNodeWithTag("search-empty-state").assertIsDisplayed()
+            onNodeWithTag("search-empty-state").performScrollTo().assertIsDisplayed()
             onNodeWithTag("search-submit-button").performClick()
             waitForIdle()
 
