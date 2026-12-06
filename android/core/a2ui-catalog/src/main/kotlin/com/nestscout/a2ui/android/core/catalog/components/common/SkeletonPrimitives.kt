@@ -18,7 +18,7 @@ import com.nestscout.a2ui.android.core.catalog.theme.LocalAnimatedSkeletonEnable
 @Composable
 fun SkeletonBlock(
     modifier: Modifier = Modifier,
-    shape: Shape = MaterialTheme.shapes.small,
+    shape: Shape = MaterialTheme.shapes.medium,
 ) {
     val animated = LocalAnimatedSkeletonEnabled.current
     val alpha = if (animated) {
@@ -40,6 +40,6 @@ fun SkeletonBlock(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)),
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = alpha * 0.8f)),
     )
 }

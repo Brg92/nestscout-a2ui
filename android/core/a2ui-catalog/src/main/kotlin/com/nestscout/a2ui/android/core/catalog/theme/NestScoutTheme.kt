@@ -10,6 +10,7 @@ import com.nestscout.a2ui.contract.domain.EnergyClass
 
 val LocalDarkThemeFlag = staticCompositionLocalOf { false }
 val LocalAnimatedSkeletonEnabled = staticCompositionLocalOf { true }
+val LocalNestScoutAccents = staticCompositionLocalOf { NestScoutLightAccents }
 
 @Composable
 fun NestScoutTheme(
@@ -24,6 +25,7 @@ fun NestScoutTheme(
         LocalNestScoutSpacing provides spacing,
         LocalDarkThemeFlag provides darkTheme,
         LocalAnimatedSkeletonEnabled provides animatedSkeletons,
+        LocalNestScoutAccents provides if (darkTheme) NestScoutDarkAccents else NestScoutLightAccents,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
@@ -39,6 +41,11 @@ object NestScoutThemeTokens {
         @Composable
         @ReadOnlyComposable
         get() = LocalNestScoutSpacing.current
+
+    val accents: NestScoutAccents
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalNestScoutAccents.current
 
     @Composable
     @ReadOnlyComposable
