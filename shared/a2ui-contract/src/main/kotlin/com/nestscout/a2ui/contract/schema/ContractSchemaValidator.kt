@@ -6,6 +6,7 @@ import com.nestscout.a2ui.contract.catalog.PropertyComparisonTableV1Props
 import com.nestscout.a2ui.contract.catalog.PropertyComparisonTableV2Props
 import com.nestscout.a2ui.contract.catalog.FilterRefineSheetV1Props
 import com.nestscout.a2ui.contract.catalog.FilterRefineSheetV2Props
+import com.nestscout.a2ui.contract.catalog.NeighborhoodChipV2Props
 import com.nestscout.a2ui.contract.catalog.VisitRequestFormV1Props
 import com.nestscout.a2ui.contract.catalog.VisitRequestFormV2Props
 import com.nestscout.a2ui.contract.protocol.A2uiCatalogIds
@@ -61,6 +62,10 @@ object ContractSchemaValidator {
                 A2uiCatalogIds.V2.VISIT_REQUEST_FORM -> {
                     val parsed = strictJson.decodeFromJsonElement(VisitRequestFormV2Props.serializer(), props)
                     validateVisitFormV2(parsed)
+                }
+                A2uiCatalogIds.V2.NEIGHBORHOOD_CHIP -> {
+                    val parsed = strictJson.decodeFromJsonElement(NeighborhoodChipV2Props.serializer(), props)
+                    validateNeighborhoodChipV2(parsed)
                 }
                 else -> ValidationResult.Invalid(listOf("Unknown component type: $componentType"))
             }
@@ -205,6 +210,14 @@ object ContractSchemaValidator {
             ).forEach { (name, path) ->
                 if (!path.startsWith("/")) add("$name.path must start with '/'")
             }
+        }
+        return if (errors.isEmpty()) ValidationResult.Valid else ValidationResult.Invalid(errors)
+    }
+
+    private fun validateNeighborhoodChipV2(p: NeighborhoodChipV2Props): ValidationResult {
+        val errors = buildList {
+            if (p.name.isBlank()) add("name must not be blank")
+            if (!p.selectedBinding.path.startsWith("/")) add("selectedBinding.path must start with '/'")
         }
         return if (errors.isEmpty()) ValidationResult.Valid else ValidationResult.Invalid(errors)
     }

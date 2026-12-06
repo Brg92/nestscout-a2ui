@@ -19,6 +19,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
@@ -140,7 +141,7 @@ class NetworkModuleTest {
     }
 
     @Test
-    fun `OfflineReplayDataSource validates all 5 deterministic JSONL fixtures without rejections`() = runTest {
+    fun `OfflineReplayDataSource validates all deterministic JSONL fixtures without crashing`() = runTest {
         val loader = ReplayAssetLoader.fromClasspath()
 
         ReplayScenario.entries.forEach { scenario ->
@@ -169,15 +170,23 @@ class NetworkModuleTest {
             ).toList()
 
             assertTrue(emissions.size >= 3, "Scenario $scenario must emit at least 3 progressive frames")
-            emissions.forEach { emission ->
-                val wireFrame = assertIs<A2uiStreamEmission.WireFrame>(
-                    emission,
-                    "Scenario $scenario emitted unexpected surface rejection: $emission",
-                )
-                assertTrue(
-                    wireFrame.rejectedComponents.isEmpty(),
-                    "Scenario $scenario had rejected components: ${wireFrame.rejectedComponents}",
-                )
+            if (scenario == ReplayScenario.MALFORMED_ATTACK_V2) {
+                val totalRejected = emissions.filterIsInstance<A2uiStreamEmission.WireFrame>()
+                    .sumOf { it.rejectedComponents.size }
+                val surfaceRejections = emissions.filterIsInstance<A2uiStreamEmission.SurfaceRejected>()
+                assertTrue(totalRejected >= 4, "Attack fixture must isolate malformed/unsafe nodes")
+                assertTrue(surfaceRejections.isNotEmpty(), "Attack fixture must isolate blank surfaceId frame")
+            } else {
+                emissions.forEach { emission ->
+                    val wireFrame = assertIs<A2uiStreamEmission.WireFrame>(
+                        emission,
+                        "Scenario $scenario emitted unexpected surface rejection: $emission",
+                    )
+                    assertTrue(
+                        wireFrame.rejectedComponents.isEmpty(),
+                        "Scenario $scenario had rejected components: ${wireFrame.rejectedComponents}",
+                    )
+                }
             }
         }
     }
@@ -320,5 +329,74 @@ class NetworkModuleTest {
         )
         assertEquals(CorrectionStrategy.DOWNGRADE_TO_V1, offlineFirst.resolution.strategy)
         assertIs<FallbackDecision.ApplyPatchedComponent>(offlineFirst.fallbackDecision)
+    }
+
+    @Test
+    fun `UiErrorReporter handles blank surfaceId and componentId without throwing or calling server`() = runTest {
+        val networkCalls = AtomicInteger(0)
+        val reporter = UiErrorReporter(
+            transport = {
+                networkCalls.incrementAndGet()
+                error("Transport should not be called for blank IDs")
+            },
+        )
+
+        val blankSurface = reporter.reportAndResolve(
+            sessionId = "sess-1",
+            surfaceId = "",
+            componentId = "root",
+            catalogId = A2uiCatalogIds.NESTSCOUT_V2_CATALOG_ID,
+            errorCode = UiErrorCode.SCHEMA_VALIDATION_FAILED,
+            message = "surfaceId must not be blank",
+        )
+        assertTrue(blankSurface.shortCircuitedByClient)
+        assertIs<FallbackDecision.RenderSafeFallbackCard>(blankSurface.fallbackDecision)
+
+        val blankComponent = reporter.reportAndResolve(
+            sessionId = "sess-1",
+            surfaceId = "surf-1",
+            componentId = "",
+            catalogId = A2uiCatalogIds.NESTSCOUT_V2_CATALOG_ID,
+            errorCode = UiErrorCode.SCHEMA_VALIDATION_FAILED,
+            message = "Component node id must not be blank",
+        )
+        assertTrue(blankComponent.shortCircuitedByClient)
+        assertIs<FallbackDecision.RenderSafeFallbackCard>(blankComponent.fallbackDecision)
+        assertEquals(0, networkCalls.get())
+    }
+
+    @Test
+    fun `UiErrorReporter rethrows CancellationException instead of swallowing it`() = runTest {
+        val reporter = UiErrorReporter(
+            transport = { throw CancellationException("Stream cancelled") },
+        )
+
+        assertFailsWith<CancellationException> {
+            reporter.reportAndResolve(
+                sessionId = "sess-cancel",
+                surfaceId = "surf-1",
+                componentId = "card-1",
+                catalogId = A2uiCatalogIds.NESTSCOUT_V2_CATALOG_ID,
+                errorCode = UiErrorCode.RENDER_EXCEPTION,
+                message = "Render failed",
+            )
+        }
+    }
+
+    @Test
+    fun `KtorSseDataSource rejects oversized SSE events`() = runTest {
+        val hugeLine = "data: " + "x".repeat(KtorSseDataSource.MAX_SSE_EVENT_BYTES + 128) + "\n\n"
+        val mockEngine = MockEngine {
+            respond(
+                content = hugeLine,
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Text.EventStream.toString()),
+            )
+        }
+        val dataSource = KtorSseDataSource(httpClient = HttpClient(mockEngine))
+
+        assertFailsWith<A2uiNetworkException> {
+            dataSource.stream(UiStreamRequest(sessionId = "sess-oversize", query = "Isola")).toList()
+        }
     }
 }

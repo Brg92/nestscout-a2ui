@@ -4,7 +4,6 @@ import androidx.a2ui.compose.runtime.A2uiComponentProperties
 import androidx.a2ui.compose.runtime.A2uiComponentScope
 import androidx.a2ui.compose.runtime.A2uiProperty
 import androidx.a2ui.compose.ui.A2uiComponent
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -12,6 +11,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -21,11 +22,18 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import com.nestscout.a2ui.android.core.catalog.components.common.NestScoutActionNames
+import com.nestscout.a2ui.android.core.catalog.components.common.TrackCatalogRecomposition
 import com.nestscout.a2ui.android.core.catalog.components.common.dispatchNestScoutAction
 import com.nestscout.a2ui.android.core.catalog.theme.NestScoutThemeTokens
 import com.nestscout.a2ui.android.core.security.PayloadSanitizer
@@ -56,6 +64,9 @@ fun VisitRequestFormV1(
     onConfirmedSubmit: (VisitRequestSubmission) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var v1LocalSubmitting by remember(propertyId) { mutableStateOf(false) }
+    val effectiveStatus = if (v1LocalSubmitting) VisitSubmissionStatus.SUBMITTING else VisitSubmissionStatus.IDLE
+
     VisitRequestFormLayout(
         isV2 = false,
         propertyId = propertyId,
@@ -68,7 +79,7 @@ fun VisitRequestFormV1(
         visitorEmail = visitorEmail,
         notes = notes,
         explicitConfirmed = explicitConfirmed,
-        status = VisitSubmissionStatus.IDLE,
+        status = effectiveStatus,
         agencyNote = null,
         onDateSelected = onDateSelected,
         onTimeSlotSelected = onTimeSlotSelected,
@@ -77,7 +88,10 @@ fun VisitRequestFormV1(
         onVisitorEmailChanged = onVisitorEmailChanged,
         onNotesChanged = onNotesChanged,
         onExplicitConfirmedChanged = onExplicitConfirmedChanged,
-        onConfirmedSubmit = onConfirmedSubmit,
+        onConfirmedSubmit = { submission ->
+            v1LocalSubmitting = true
+            onConfirmedSubmit(submission)
+        },
         modifier = modifier,
     )
 }
@@ -158,6 +172,7 @@ private fun VisitRequestFormLayout(
     onConfirmedSubmit: (VisitRequestSubmission) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    TrackCatalogRecomposition(if (isV2) "VisitRequestFormV2:$propertyId" else "VisitRequestFormV1:$propertyId")
     val spacing = NestScoutThemeTokens.spacing
     val sanitizer = remember { PayloadSanitizer() }
 
@@ -264,6 +279,8 @@ private fun VisitRequestFormLayout(
                 onValueChange = onVisitorNameChanged,
                 label = { Text("Nome e cognome") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                isError = visitorName.isNotBlank() && visitorName.trim().length < 2,
                 modifier = Modifier.fillMaxWidth().testTag("visit-name-input"),
             )
 
@@ -272,6 +289,12 @@ private fun VisitRequestFormLayout(
                 onValueChange = onVisitorEmailChanged,
                 label = { Text("Email di contatto") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Next,
+                ),
+                isError = visitorEmail.isNotBlank() &&
+                    (validation as? ValidationResult.Invalid)?.errors?.any { it.contains("email", ignoreCase = true) } == true,
                 modifier = Modifier.fillMaxWidth().testTag("visit-email-input"),
             )
 
@@ -286,17 +309,30 @@ private fun VisitRequestFormLayout(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onExplicitConfirmedChanged(!explicitConfirmed) }
+                    .toggleable(
+                        value = explicitConfirmed,
+                        role = Role.Checkbox,
+                        onValueChange = onExplicitConfirmedChanged,
+                    )
                     .testTag("visit-explicit-confirm-row"),
             ) {
                 Checkbox(
                     checked = explicitConfirmed,
-                    onCheckedChange = onExplicitConfirmedChanged,
+                    onCheckedChange = null,
                     modifier = Modifier.testTag("visit-explicit-confirm-checkbox"),
                 )
                 Text(
                     text = "Confermo esplicitamente l'invio della richiesta di visita",
                     style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+
+            if (validation is ValidationResult.Invalid && (visitorName.isNotBlank() || visitorEmail.isNotBlank() || explicitConfirmed)) {
+                Text(
+                    text = validation.errors.first(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("visit-validation-hint"),
                 )
             }
 

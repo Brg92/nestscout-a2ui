@@ -5,7 +5,11 @@ plugins {
 
 android {
     namespace = "com.nestscout.a2ui.android.core.network"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         minSdk = 26

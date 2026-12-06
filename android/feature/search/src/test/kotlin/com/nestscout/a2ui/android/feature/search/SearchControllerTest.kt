@@ -15,6 +15,7 @@ import com.nestscout.a2ui.contract.protocol.A2uiComponentNode
 import com.nestscout.a2ui.contract.protocol.A2uiWireEvent
 import com.nestscout.a2ui.contract.protocol.UiErrorCode
 import com.nestscout.a2ui.contract.protocol.UiStreamRequest
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
@@ -42,6 +43,7 @@ class SearchControllerTest {
                 assetLoader = assetLoader,
                 payloadSanitizer = PayloadSanitizer(),
                 forcedScenario = forced,
+                dispatcher = Dispatchers.Unconfined,
             )
         },
         liveReporter: UiErrorReporter = UiErrorReporter(OfflineUiErrorTransport()),
@@ -190,5 +192,27 @@ class SearchControllerTest {
         assertEquals(1, inspector.rejectedComponentsCount)
         assertEquals(1, inspector.errorExchanges.size)
         assertTrue(inspector.logs.any { it.level == InspectorLogLevel.SELF_CORRECTION })
+    }
+
+    @Test
+    fun malformedAttackPreset_isolatesBlankIdsAndMaliciousNodesWithoutCrashing() = runTest(UnconfinedTestDispatcher()) {
+        val controller = createController(this)
+
+        controller.applyQuickPreset(SearchQuickPreset.ATTACK)
+        advanceUntilIdle()
+
+        val state = controller.uiState.value
+        assertEquals("replay-attack-v2", state.activeSurface?.id)
+        assertTrue(state.inspector.rejectedComponentsCount >= 5)
+        assertTrue(state.inspector.rawFrames.isNotEmpty())
+        assertTrue(state.inspector.logs.any { it.level == InspectorLogLevel.WARNING })
+        assertTrue(state.inspector.logs.any { it.level == InspectorLogLevel.ERROR })
+    }
+
+    @Test
+    fun setReplayDelayMillis_updatesInspectorState() = runTest(UnconfinedTestDispatcher()) {
+        val controller = createController(this)
+        controller.setReplayDelayMillis(250L)
+        assertEquals(250L, controller.uiState.value.inspector.replayDelayMillis)
     }
 }

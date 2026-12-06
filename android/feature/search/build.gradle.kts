@@ -40,10 +40,10 @@ android {
 }
 
 dependencies {
-    api(project(":shared:a2ui-contract"))
-    api(project(":android:core:security"))
-    api(project(":android:core:network"))
-    api(project(":android:core:a2ui-catalog"))
+    implementation(project(":shared:a2ui-contract"))
+    implementation(project(":android:core:security"))
+    implementation(project(":android:core:network"))
+    implementation(project(":android:core:a2ui-catalog"))
 
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)

@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.nestscout.a2ui.android.core.catalog.components.common.NestScoutActionNames
+import com.nestscout.a2ui.android.core.catalog.components.common.TrackCatalogRecomposition
 import com.nestscout.a2ui.android.core.catalog.components.common.dispatchNestScoutAction
 import com.nestscout.a2ui.android.core.catalog.theme.NestScoutThemeTokens
 import com.nestscout.a2ui.contract.domain.Amenity
@@ -44,6 +45,7 @@ fun FilterRefineSheetV1(
     onApplyFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    TrackCatalogRecomposition("FilterRefineSheetV1")
     val spacing = NestScoutThemeTokens.spacing
 
     Card(
@@ -131,6 +133,7 @@ fun FilterRefineSheetV2(
     onApplyFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    TrackCatalogRecomposition("FilterRefineSheetV1")
     val spacing = NestScoutThemeTokens.spacing
 
     Card(

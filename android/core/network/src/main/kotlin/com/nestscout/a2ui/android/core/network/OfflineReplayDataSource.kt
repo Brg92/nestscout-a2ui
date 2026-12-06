@@ -4,9 +4,12 @@ import android.content.res.AssetManager
 import com.nestscout.a2ui.android.core.security.PayloadSanitizer
 import com.nestscout.a2ui.contract.protocol.A2uiWireEvent
 import com.nestscout.a2ui.contract.protocol.UiStreamRequest
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.SerializationException
 import java.io.InputStream
 
@@ -16,6 +19,7 @@ enum class ReplayScenario(val assetFileName: String) {
     COMPARISON_V2("replay/comparison_v2.jsonl"),
     FILTER_REFINE_V2("replay/filter_refine_v2.jsonl"),
     VISIT_REQUEST_V2("replay/visit_request_v2.jsonl"),
+    MALFORMED_ATTACK_V2("replay/malformed_attack_v2.jsonl"),
 }
 
 fun interface ReplayAssetLoader {
@@ -43,6 +47,7 @@ class OfflineReplayDataSource(
     private val payloadSanitizer: PayloadSanitizer = PayloadSanitizer(),
     private val interFrameDelayMillis: Long = 0L,
     private val forcedScenario: ReplayScenario? = null,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : A2uiStreamDataSource {
 
     override fun stream(request: UiStreamRequest): Flow<A2uiStreamEmission> = flow {
@@ -78,10 +83,11 @@ class OfflineReplayDataSource(
                     rawEvent = decoded,
                     capabilities = request.capabilities,
                     sanitizer = payloadSanitizer,
+                    rawPayload = line,
                 ),
             )
         }
-    }
+    }.flowOn(dispatcher)
 
     fun selectScenario(request: UiStreamRequest): ReplayScenario {
         if (!request.capabilities.supportsV2()) {

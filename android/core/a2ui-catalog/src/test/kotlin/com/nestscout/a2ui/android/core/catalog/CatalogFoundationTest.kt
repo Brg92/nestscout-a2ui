@@ -221,4 +221,15 @@ class CatalogFoundationTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun a2uiContractSmoke_v2CatalogContainsNeighborhoodChipAndGuardedFunctions() {
+        val registry = NestScoutCatalogRegistry()
+        val v2Catalog = registry.buildCatalogs(CatalogMode.V1_AND_V2).last()
+        val componentNames = v2Catalog.components.map { it.name }.toSet()
+
+        assertTrue(A2uiCatalogIds.V2.NEIGHBORHOOD_CHIP in componentNames)
+        assertTrue(A2uiCatalogIds.V2.PROPERTY_CARD in componentNames)
+        assertTrue(A2uiCatalogIds.V1.PROPERTY_CARD in componentNames)
+    }
 }

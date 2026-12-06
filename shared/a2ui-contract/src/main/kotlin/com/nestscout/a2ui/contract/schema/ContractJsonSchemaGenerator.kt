@@ -192,6 +192,16 @@ object ContractJsonSchemaGenerator {
                 },
             ),
         )
+        put(
+            A2uiCatalogIds.V2.NEIGHBORHOOD_CHIP,
+            componentSchema(
+                required = listOf("name", "selectedBinding"),
+                properties = buildJsonObject {
+                    put("name", stringType())
+                    put("selectedBinding", bindingRefSchema())
+                },
+            ),
+        )
     }
 
     private fun componentSchema(required: List<String>, properties: JsonObject): JsonObject = buildJsonObject {

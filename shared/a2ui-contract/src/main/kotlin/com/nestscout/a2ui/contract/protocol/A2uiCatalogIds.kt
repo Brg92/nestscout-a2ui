@@ -33,12 +33,14 @@ object A2uiCatalogIds {
         const val PROPERTY_COMPARISON_TABLE = "urn:nestscout:v2:PropertyComparisonTable"
         const val FILTER_REFINE_SHEET = "urn:nestscout:v2:FilterRefineSheet"
         const val VISIT_REQUEST_FORM = "urn:nestscout:v2:VisitRequestForm"
+        const val NEIGHBORHOOD_CHIP = "urn:nestscout:v2:NeighborhoodChip"
 
         val allComponents: Set<String> = setOf(
             PROPERTY_CARD,
             PROPERTY_COMPARISON_TABLE,
             FILTER_REFINE_SHEET,
             VISIT_REQUEST_FORM,
+            NEIGHBORHOOD_CHIP,
         )
     }
 }

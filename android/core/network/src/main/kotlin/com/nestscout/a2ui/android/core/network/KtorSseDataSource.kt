@@ -6,6 +6,7 @@ import com.nestscout.a2ui.contract.protocol.UiStreamRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.accept
 import io.ktor.client.request.preparePost
@@ -17,10 +18,13 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.readUTF8Line
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.SerializationException
 
 /**
@@ -31,6 +35,7 @@ class KtorSseDataSource(
     private val config: NetworkEndpointConfig = NetworkEndpointConfig(),
     private val httpClient: HttpClient = createDefaultSseHttpClient(config),
     private val payloadSanitizer: PayloadSanitizer = PayloadSanitizer(),
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : A2uiStreamDataSource {
 
     override fun stream(request: UiStreamRequest): Flow<A2uiStreamEmission> = flow {
@@ -54,12 +59,14 @@ class KtorSseDataSource(
 
             val channel = response.bodyAsChannel()
             val dataLines = mutableListOf<String>()
+            var pendingEventBytes = 0
             var sequence = 0
 
             suspend fun flushPendingEvent() {
                 if (dataLines.isEmpty()) return
                 val payload = dataLines.joinToString("\n").trim()
                 dataLines.clear()
+                pendingEventBytes = 0
                 if (payload.isEmpty()) return
 
                 val decoded = try {
@@ -75,13 +82,17 @@ class KtorSseDataSource(
                         rawEvent = decoded,
                         capabilities = request.capabilities,
                         sanitizer = payloadSanitizer,
+                        rawPayload = payload,
                     ),
                 )
             }
 
             while (!channel.isClosedForRead) {
                 currentCoroutineContext().ensureActive()
-                val line = channel.readUTF8Line() ?: break
+                val line = channel.readUTF8Line(max = MAX_SSE_LINE_CHARS) ?: break
+                if (line.length >= MAX_SSE_LINE_CHARS) {
+                    throw A2uiNetworkException("SSE line exceeded max allowed length ($MAX_SSE_LINE_CHARS chars)")
+                }
 
                 when {
                     line.isEmpty() -> flushPendingEvent()
@@ -89,6 +100,10 @@ class KtorSseDataSource(
                     line.startsWith("data:") -> {
                         val value = line.removePrefix("data:").let {
                             if (it.startsWith(" ")) it.drop(1) else it
+                        }
+                        pendingEventBytes += value.length
+                        if (pendingEventBytes > MAX_SSE_EVENT_BYTES) {
+                            throw A2uiNetworkException("SSE event exceeded max allowed size ($MAX_SSE_EVENT_BYTES bytes)")
                         }
                         dataLines += value
                     }
@@ -98,12 +113,25 @@ class KtorSseDataSource(
 
             flushPendingEvent()
         }
-    }
+    }.flowOn(dispatcher)
 
     companion object {
         private const val MAX_ERROR_SNIPPET_CHARS = 240
+        const val MAX_SSE_LINE_CHARS = 64 * 1024
+        const val MAX_SSE_EVENT_BYTES = 256 * 1024
 
         fun createDefaultSseHttpClient(config: NetworkEndpointConfig = NetworkEndpointConfig()): HttpClient =
+            HttpClient(CIO) {
+                install(ContentNegotiation) {
+                    json(NetworkJson)
+                }
+                install(HttpTimeout) {
+                    requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+                    socketTimeoutMillis = config.sseSocketTimeoutMillis
+                }
+            }
+
+        fun createDefaultHttpClient(config: NetworkEndpointConfig = NetworkEndpointConfig()): HttpClient =
             HttpClient(CIO) {
                 install(ContentNegotiation) {
                     json(NetworkJson)

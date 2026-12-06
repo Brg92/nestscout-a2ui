@@ -8,6 +8,9 @@ import com.nestscout.a2ui.contract.protocol.UiErrorCode
 import com.nestscout.a2ui.contract.protocol.VisitRequestSubmission
 import com.nestscout.a2ui.contract.schema.ContractSchemaValidator
 import com.nestscout.a2ui.contract.schema.ValidationResult
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -44,6 +47,7 @@ sealed interface WireEventSanitizationResult {
  */
 class PayloadSanitizer(
     private val imageUrlAllowlist: ImageUrlAllowlist = ImageUrlAllowlist(),
+    private val externalUrlAllowlist: ExternalUrlAllowlist = ExternalUrlAllowlist(),
 ) {
 
     fun sanitizeWireEvent(
@@ -267,7 +271,64 @@ class PayloadSanitizer(
                 reason = "Invalid UpdateDataModel path: '${event.path}'",
             )
         }
+        val contentsError = inspectDataModelContents(event.contents)
+        if (contentsError != null) {
+            return WireEventSanitizationResult.RejectedSurface(
+                surfaceId = event.surfaceId,
+                errorCode = UiErrorCode.SCHEMA_VALIDATION_FAILED,
+                reason = contentsError,
+            )
+        }
         return WireEventSanitizationResult.Accepted(event)
+    }
+
+    private fun inspectDataModelContents(element: JsonElement): String? {
+        var nodeCount = 0
+
+        fun visit(current: JsonElement, depth: Int): String? {
+            if (depth > MAX_DATA_MODEL_DEPTH) {
+                return "UpdateDataModel.contents exceeds max depth ($MAX_DATA_MODEL_DEPTH)"
+            }
+            nodeCount += 1
+            if (nodeCount > MAX_DATA_MODEL_NODES) {
+                return "UpdateDataModel.contents exceeds max node count ($MAX_DATA_MODEL_NODES)"
+            }
+            return when (current) {
+                is JsonObject -> {
+                    for ((key, value) in current) {
+                        if (key.length > MAX_BINDING_PATH_LENGTH) {
+                            return "UpdateDataModel.contents key exceeds max length ($MAX_BINDING_PATH_LENGTH)"
+                        }
+                        visit(value, depth + 1)?.let { return it }
+                    }
+                    null
+                }
+
+                is JsonArray -> {
+                    for (item in current) {
+                        visit(item, depth + 1)?.let { return it }
+                    }
+                    null
+                }
+
+                is JsonPrimitive -> {
+                    if (current.isString) {
+                        val content = current.content
+                        if (content.length > MAX_DATA_MODEL_STRING_LENGTH) {
+                            return "UpdateDataModel.contents string exceeds max length ($MAX_DATA_MODEL_STRING_LENGTH)"
+                        }
+                        if (CONTROL_CHAR_REGEX.containsMatchIn(content)) {
+                            return "UpdateDataModel.contents contains disallowed control characters"
+                        }
+                    }
+                    null
+                }
+
+                JsonNull -> null
+            }
+        }
+
+        return visit(element, depth = 1)
     }
 
     private fun inspectBasicComponent(
@@ -275,6 +336,35 @@ class PayloadSanitizer(
         componentType: String,
         props: JsonObject,
     ): NodeSanitizationResult {
+        val bindingError = inspectNestedBindingPaths(props)
+        if (bindingError != null) {
+            return NodeSanitizationResult.Rejected(
+                RejectedComponent(
+                    componentId = node.id,
+                    componentType = componentType,
+                    errorCode = UiErrorCode.INVALID_DATA_BINDING,
+                    reason = bindingError,
+                ),
+            )
+        }
+
+        val actionError = inspectBasicComponentActions(props)
+        if (actionError != null) {
+            val errorCode = if (actionError.contains("allowlist") || actionError.contains("https") || actionError.contains("URL")) {
+                UiErrorCode.UNSAFE_URL_BLOCKED
+            } else {
+                UiErrorCode.SCHEMA_VALIDATION_FAILED
+            }
+            return NodeSanitizationResult.Rejected(
+                RejectedComponent(
+                    componentId = node.id,
+                    componentType = componentType,
+                    errorCode = errorCode,
+                    reason = actionError,
+                ),
+            )
+        }
+
         if (componentType == "Image") {
             val rawUrl = (props["url"] as? JsonPrimitive)?.contentOrNull
                 ?: (props["imageUrl"] as? JsonPrimitive)?.contentOrNull
@@ -294,16 +384,73 @@ class PayloadSanitizer(
         return NodeSanitizationResult.Valid(node)
     }
 
-    private fun inspectNestedBindingPaths(props: JsonObject): String? {
-        for ((key, value) in props) {
-            if (key.endsWith("Binding") && value is JsonObject) {
-                val rawPath = (value["path"] as? JsonPrimitive)?.contentOrNull ?: return "$key.path is missing"
-                if (!isValidBindingPath(rawPath)) {
-                    return "$key.path '$rawPath' violates client binding path policy"
+    private fun inspectBasicComponentActions(props: JsonObject): String? {
+        val actionObj = props["action"] as? JsonObject ?: return null
+        val eventObj = actionObj["event"] as? JsonObject
+        val actionName = (actionObj["name"] as? JsonPrimitive)?.contentOrNull
+            ?: (eventObj?.get("name") as? JsonPrimitive)?.contentOrNull
+        val functionCall = actionObj["functionCall"] as? JsonObject
+            ?: actionObj["openUrl"] as? JsonPrimitive
+
+        if (actionName != null && (actionName.isBlank() || actionName.length > MAX_ACTION_NAME_LENGTH)) {
+            return "Basic component action name must be 1..$MAX_ACTION_NAME_LENGTH characters"
+        }
+
+        val openUrlCandidate = when {
+            functionCall is JsonPrimitive -> functionCall.contentOrNull
+            functionCall is JsonObject -> {
+                val callName = (functionCall["call"] as? JsonPrimitive)?.contentOrNull
+                if (callName == "openUrl") {
+                    val args = functionCall["args"] as? JsonObject
+                    (args?.get("url") as? JsonPrimitive)?.contentOrNull
+                } else {
+                    null
                 }
             }
+            else -> null
         }
+
+        if (openUrlCandidate != null) {
+            val urlCheck = externalUrlAllowlist.validate(openUrlCandidate)
+            if (urlCheck is ClientUrlValidationResult.Blocked) {
+                return urlCheck.reason
+            }
+        }
+
         return null
+    }
+
+    private fun inspectNestedBindingPaths(element: JsonElement, prefix: String = ""): String? {
+        return when (element) {
+            is JsonObject -> {
+                for ((key, value) in element) {
+                    val fieldPath = if (prefix.isEmpty()) key else "$prefix.$key"
+                    if ((key.endsWith("Binding") || key == "binding") && value is JsonObject) {
+                        val rawPath = (value["path"] as? JsonPrimitive)?.contentOrNull
+                            ?: return "$fieldPath.path is missing"
+                        if (!isValidBindingPath(rawPath)) {
+                            return "$fieldPath.path '$rawPath' violates client binding path policy"
+                        }
+                    } else if (key == "path" && value is JsonPrimitive && value.isString && element.size == 1) {
+                        val rawPath = value.content
+                        if (!isValidBindingPath(rawPath)) {
+                            return "$fieldPath '$rawPath' violates client binding path policy"
+                        }
+                    }
+                    inspectNestedBindingPaths(value, fieldPath)?.let { return it }
+                }
+                null
+            }
+
+            is JsonArray -> {
+                element.forEachIndexed { idx, item ->
+                    inspectNestedBindingPaths(item, "$prefix[$idx]")?.let { return it }
+                }
+                null
+            }
+
+            else -> null
+        }
     }
 
     private fun isComponentPermitted(
@@ -326,6 +473,10 @@ class PayloadSanitizer(
         const val MAX_BINDING_PATH_LENGTH = 128
         const val MAX_BINDING_DEPTH = 8
         const val MAX_VISIT_NOTES_LENGTH = 500
+        const val MAX_DATA_MODEL_DEPTH = 8
+        const val MAX_DATA_MODEL_NODES = 250
+        const val MAX_DATA_MODEL_STRING_LENGTH = 4096
+        const val MAX_ACTION_NAME_LENGTH = 64
 
         val KNOWN_CATALOG_IDS: Set<String> = setOf(
             A2uiCatalogIds.BASIC_M3_CATALOG_ID,

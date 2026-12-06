@@ -1,18 +1,21 @@
 package com.nestscout.a2ui.android.feature.search
 
-import androidx.a2ui.model.processor.A2uiMessageProcessor
 import androidx.a2ui.model.protocol.A2uiClientErrorMessage
 import androidx.a2ui.model.protocol.A2uiClientEventMessage
 import androidx.a2ui.model.protocol.A2uiClientToServerMessage
+import com.nestscout.a2ui.android.core.catalog.components.common.CatalogRecompositionTracker
 import com.nestscout.a2ui.android.core.catalog.components.common.NestScoutActionNames
 import com.nestscout.a2ui.android.core.catalog.registry.A2uiWireBridge
 import com.nestscout.a2ui.android.core.catalog.registry.CatalogMode
 import com.nestscout.a2ui.android.core.catalog.registry.NestScoutCatalogRegistry
+import com.nestscout.a2ui.android.core.network.A2uiNetworkException
 import com.nestscout.a2ui.android.core.network.A2uiStreamDataSource
 import com.nestscout.a2ui.android.core.network.A2uiStreamEmission
+import com.nestscout.a2ui.android.core.network.NetworkEndpointConfig
 import com.nestscout.a2ui.android.core.network.ReplayScenario
 import com.nestscout.a2ui.android.core.network.UiErrorReporter
 import com.nestscout.a2ui.android.core.security.FallbackDecision
+import com.nestscout.a2ui.android.core.security.PayloadSanitizer
 import com.nestscout.a2ui.android.core.security.RejectedComponent
 import com.nestscout.a2ui.contract.domain.Amenity
 import com.nestscout.a2ui.contract.domain.EnergyClass
@@ -22,12 +25,13 @@ import com.nestscout.a2ui.contract.domain.VisitMode
 import com.nestscout.a2ui.contract.domain.VisitTimeSlot
 import com.nestscout.a2ui.contract.protocol.A2uiCatalogIds
 import com.nestscout.a2ui.contract.protocol.A2uiWireEvent
+import com.nestscout.a2ui.contract.protocol.ClientCapabilities
 import com.nestscout.a2ui.contract.protocol.UiActionEvent
 import com.nestscout.a2ui.contract.protocol.UiErrorCode
 import com.nestscout.a2ui.contract.protocol.UiStreamRequest
 import com.nestscout.a2ui.contract.protocol.VisitRequestSubmission
-import com.nestscout.a2ui.contract.schema.ContractSchemaValidator
 import com.nestscout.a2ui.contract.schema.ValidationResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +40,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -54,35 +60,59 @@ class SearchController(
     initialStreamMode: StreamSourceMode = StreamSourceMode.OFFLINE_REPLAY,
     initialCatalogMode: CatalogMode = CatalogMode.V1_AND_V2,
     sessionId: String = SearchUiState.DEFAULT_SESSION_ID,
+    private val payloadSanitizer: PayloadSanitizer = PayloadSanitizer(),
+    private val offlineDataSourceWithDelayFactory: ((ReplayScenario?, Long) -> A2uiStreamDataSource)? = null,
+    private val liveDataSourceFactory: ((String) -> A2uiStreamDataSource)? = null,
+    private val liveErrorReporterFactory: ((String) -> UiErrorReporter)? = null,
+    initialLiveBaseUrl: String = NetworkEndpointConfig.DEFAULT_EMULATOR_BASE_URL,
 ) {
     private val logSequence = AtomicLong(0L)
+    private val prettyJson = Json {
+        prettyPrint = true
+        encodeDefaults = true
+    }
+
     private val _uiState = MutableStateFlow(
         SearchUiState(
             sessionId = sessionId,
             inspector = InspectorState(
                 catalogMode = initialCatalogMode,
                 streamMode = initialStreamMode,
+                liveBaseUrl = initialLiveBaseUrl,
+                serializedCapabilitiesJson = serializeCapabilities(initialCatalogMode),
             ),
         ),
     )
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
 
     /**
-     * Dedicated flow for surface recomposition count so badge/inspector observers
+     * Dedicated flow for surface host render count so badge/inspector observers
      * do not trigger parent recomposition loops on `NestScoutA2uiSurfaceHost`.
      */
     private val _recompositionCount = MutableStateFlow(0)
     val recompositionCount: StateFlow<Int> = _recompositionCount.asStateFlow()
 
-    private lateinit var processor: A2uiMessageProcessor
-    private var processorJobs: List<Job> = emptyList()
+    private val sessionHost = A2uiSessionHost(
+        scope = scope,
+        catalogRegistry = catalogRegistry,
+        onActiveSurfaceChanged = { surface ->
+            _uiState.update { state -> state.copy(activeSurface = surface) }
+        },
+        onOutboundMessage = ::handleOutboundEvent,
+    )
+
+    val recompositionTracker: CatalogRecompositionTracker
+        get() = sessionHost.recompositionTracker
+
     private var streamJob: Job? = null
+    private var activeLiveDataSource: A2uiStreamDataSource = liveDataSource
+    private var activeLiveErrorReporter: UiErrorReporter = liveErrorReporter
     private var currentSurfaceId: String = DEFAULT_SURFACE_ID
     private var currentSurfaceCatalogId: String = A2uiCatalogIds.NESTSCOUT_V2_CATALOG_ID
     private var lastActionEvent: UiActionEvent? = null
 
     init {
-        attachProcessor(initialCatalogMode)
+        sessionHost.attachCatalogMode(initialCatalogMode)
     }
 
     fun onQueryChanged(query: String) {
@@ -133,11 +163,15 @@ class SearchController(
         _uiState.update { state ->
             state.copy(
                 activeSurface = null,
-                inspector = state.inspector.copy(catalogMode = mode),
+                inspector = state.inspector.copy(
+                    catalogMode = mode,
+                    serializedCapabilitiesJson = serializeCapabilities(mode),
+                    componentRecompositions = emptyMap(),
+                ),
             )
         }
         _recompositionCount.value = 0
-        attachProcessor(mode)
+        sessionHost.attachCatalogMode(mode)
         appendLog(
             level = InspectorLogLevel.INFO,
             source = "CapabilityNegotiator",
@@ -185,57 +219,95 @@ class SearchController(
         startStream(actionEvent = null)
     }
 
+    fun setReplayDelayMillis(delayMillis: Long) {
+        val bounded = delayMillis.coerceIn(0L, 2000L)
+        if (_uiState.value.inspector.replayDelayMillis == bounded) return
+        _uiState.update { state ->
+            state.copy(inspector = state.inspector.copy(replayDelayMillis = bounded))
+        }
+        appendLog(
+            level = InspectorLogLevel.INFO,
+            source = "OfflineReplay",
+            message = "Velocità replay impostata a ${bounded}ms/frame",
+        )
+    }
+
+    fun setLiveBaseUrl(baseUrl: String) {
+        val trimmed = baseUrl.trim()
+        if (trimmed.isEmpty()) return
+        liveDataSourceFactory?.let { factory ->
+            activeLiveDataSource = factory(trimmed)
+        }
+        liveErrorReporterFactory?.let { factory ->
+            activeLiveErrorReporter = factory(trimmed)
+        }
+        _uiState.update { state ->
+            state.copy(inspector = state.inspector.copy(liveBaseUrl = trimmed))
+        }
+        appendLog(
+            level = InspectorLogLevel.INFO,
+            source = "LiveEndpoint",
+            message = "Base URL aggiornato a $trimmed",
+        )
+        if (_uiState.value.inspector.streamMode == StreamSourceMode.LIVE_SSE) {
+            startStream(actionEvent = lastActionEvent)
+        }
+    }
+
     fun setInspectorOpen(open: Boolean) {
-        _uiState.update { it.copy(isInspectorOpen = open) }
+        _uiState.update { state ->
+            state.copy(
+                isInspectorOpen = open,
+                inspector = state.inspector.copy(
+                    componentRecompositions = recompositionTracker.snapshot(),
+                ),
+            )
+        }
     }
 
     fun clearInspectorLogs() {
         _uiState.update { state ->
             state.copy(
-                inspector = state.inspector.copy(logs = emptyList()),
+                inspector = state.inspector.copy(
+                    logs = emptyList(),
+                    rawFrames = emptyList(),
+                ),
             )
         }
     }
 
     fun recordSurfaceRecomposition() {
         _recompositionCount.update { it + 1 }
-    }
-
-    private fun attachProcessor(mode: CatalogMode) {
-        processorJobs.forEach { it.cancel() }
-        val nextProcessor = catalogRegistry.createMessageProcessor(mode)
-        processor = nextProcessor
-        processorJobs = listOf(
-            scope.launch { nextProcessor.collectMessages() },
-            scope.launch {
-                nextProcessor.activeSurfaces.collect { surfaces ->
-                    _uiState.update { state ->
-                        state.copy(activeSurface = surfaces.lastOrNull())
-                    }
-                }
-            },
-            scope.launch {
-                nextProcessor.outboundEvents.collect { outbound ->
-                    handleOutboundEvent(outbound)
-                }
-            },
-        )
+        val snapshot = recompositionTracker.snapshot()
+        if (snapshot.isNotEmpty()) {
+            _uiState.update { state ->
+                state.copy(
+                    inspector = state.inspector.copy(componentRecompositions = snapshot),
+                )
+            }
+        }
     }
 
     private fun startStream(actionEvent: UiActionEvent?) {
         streamJob?.cancel()
         val snapshot = _uiState.value
         val inspector = snapshot.inspector
+        val capabilities = inspector.catalogMode.toClientCapabilities()
         val request = UiStreamRequest(
             sessionId = snapshot.sessionId,
             query = snapshot.queryInput,
             criteria = snapshot.criteria,
-            capabilities = inspector.catalogMode.toClientCapabilities(),
+            capabilities = capabilities,
             actionEvent = actionEvent,
         )
         val dataSource = when (inspector.streamMode) {
-            StreamSourceMode.LIVE_SSE -> liveDataSource
-            StreamSourceMode.OFFLINE_REPLAY -> offlineDataSourceFactory(inspector.selectedReplayScenario)
+            StreamSourceMode.LIVE_SSE -> activeLiveDataSource
+            StreamSourceMode.OFFLINE_REPLAY -> {
+                offlineDataSourceWithDelayFactory?.invoke(
+                    inspector.selectedReplayScenario,
+                    inspector.replayDelayMillis,
+                ) ?: offlineDataSourceFactory(inspector.selectedReplayScenario)
+            }
         }
         val reporter = activeErrorReporter()
         reporter.resetTurn(snapshot.sessionId, currentSurfaceId)
@@ -245,6 +317,10 @@ class SearchController(
                 isStreaming = true,
                 errorMessage = null,
                 fallbackCards = emptyList(),
+                inspector = state.inspector.copy(
+                    serializedCapabilitiesJson = serializeCapabilities(inspector.catalogMode),
+                    rawFrames = emptyList(),
+                ),
             )
         }
         appendLog(
@@ -264,41 +340,95 @@ class SearchController(
         streamJob = scope.launch {
             dataSource.stream(request)
                 .catch { throwable ->
-                    val errorMsg = throwable.message ?: "Errore durante lo streaming A2UI"
+                    if (throwable is CancellationException) throw throwable
+                    val technicalMsg = throwable.message ?: "Errore durante lo streaming A2UI"
                     appendLog(
                         level = InspectorLogLevel.ERROR,
                         source = inspector.streamMode.label,
-                        message = errorMsg,
+                        message = technicalMsg,
                     )
                     _uiState.update { state ->
                         state.copy(
                             isStreaming = false,
-                            errorMessage = errorMsg,
+                            errorMessage = toUserFriendlyErrorMessage(throwable, inspector.streamMode),
                         )
                     }
                 }
                 .collect { emission ->
-                    handleEmission(emission)
+                    try {
+                        handleEmission(emission)
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        val technicalMsg = e.message ?: e::class.simpleName.orEmpty()
+                        appendLog(
+                            level = InspectorLogLevel.ERROR,
+                            source = "EmissionBoundary",
+                            message = "Errore gestito su frame #${emission.sequenceNumber}: $technicalMsg",
+                        )
+                        _uiState.update { state ->
+                            state.copy(
+                                errorMessage = "Alcuni elementi della risposta non sono stati caricati correttamente.",
+                            )
+                        }
+                    }
                 }
 
-            _uiState.update { state -> state.copy(isStreaming = false) }
+            _uiState.update { state ->
+                state.copy(
+                    isStreaming = false,
+                    inspector = state.inspector.copy(
+                        componentRecompositions = recompositionTracker.snapshot(),
+                    ),
+                )
+            }
         }
     }
 
     private suspend fun handleEmission(emission: A2uiStreamEmission) {
         when (emission) {
             is A2uiStreamEmission.WireFrame -> {
-                when (val event = emission.event) {
+                val eventType = when (val event = emission.event) {
                     is A2uiWireEvent.CreateSurface -> {
                         currentSurfaceId = event.surfaceId
                         currentSurfaceCatalogId = event.catalogId
                         activeErrorReporter().resetTurn(_uiState.value.sessionId, event.surfaceId)
                         _uiState.update { it.copy(activeSurfaceCatalogId = event.catalogId) }
+                        "createSurface"
                     }
-                    else -> Unit
+
+                    is A2uiWireEvent.UpdateComponents -> "updateComponents(${event.components.size})"
+
+                    is A2uiWireEvent.UpdateDataModel -> {
+                        val prettyData = runCatching {
+                            prettyJson.encodeToString(JsonElement.serializer(), event.contents)
+                        }.getOrElse { event.contents.toString() }
+                        _uiState.update { state ->
+                            state.copy(
+                                inspector = state.inspector.copy(liveDataModelJson = prettyData),
+                            )
+                        }
+                        "updateDataModel"
+                    }
+
+                    is A2uiWireEvent.DeleteSurface -> "deleteSurface"
                 }
 
-                processor.processMessage(A2uiWireBridge.toEngineMessage(emission.event))
+                sessionHost.processWireEvent(emission.event)
+
+                val frameRecord = InspectorFrameRecord(
+                    sequenceNumber = emission.sequenceNumber,
+                    eventType = eventType,
+                    rawJson = emission.rawPayload ?: "(raw payload unavailable)",
+                    sanitizedSummary = if (emission.rejectedComponents.isEmpty()) {
+                        "Accettato"
+                    } else {
+                        "Accettato con ${emission.rejectedComponents.size} nodi isolati"
+                    },
+                    strippedNodes = emission.rejectedComponents.map {
+                        "${it.componentId.ifBlank { "(blank)" }} [${it.errorCode}]"
+                    },
+                )
 
                 _uiState.update { state ->
                     state.copy(
@@ -306,20 +436,42 @@ class SearchController(
                             framesReceived = state.inspector.framesReceived + 1,
                             rejectedComponentsCount = state.inspector.rejectedComponentsCount +
                                 emission.rejectedComponents.size,
+                            rawFrames = (listOf(frameRecord) + state.inspector.rawFrames).take(MAX_RAW_FRAMES),
                         ),
                     )
                 }
 
                 if (emission.rejectedComponents.isNotEmpty()) {
-                    handleRejectedComponents(emission.event.surfaceId, emission.rejectedComponents)
+                    // Async error reporting keeps progressive skeleton -> hydrate smooth.
+                    val surfaceId = emission.event.surfaceId
+                    val rejected = emission.rejectedComponents
+                    scope.launch {
+                        handleRejectedComponents(surfaceId, rejected)
+                    }
                 }
             }
 
             is A2uiStreamEmission.SurfaceRejected -> {
+                val safeSurfaceLabel = emission.surfaceId.ifBlank { "(blank)" }
+                val frameRecord = InspectorFrameRecord(
+                    sequenceNumber = emission.sequenceNumber,
+                    eventType = "surfaceRejected",
+                    rawJson = emission.rawPayload ?: "(raw payload unavailable)",
+                    sanitizedSummary = "Superficie rifiutata: ${emission.reason}",
+                    strippedNodes = listOf("$safeSurfaceLabel [${emission.errorCode}]"),
+                )
+                _uiState.update { state ->
+                    state.copy(
+                        inspector = state.inspector.copy(
+                            rejectedComponentsCount = state.inspector.rejectedComponentsCount + 1,
+                            rawFrames = (listOf(frameRecord) + state.inspector.rawFrames).take(MAX_RAW_FRAMES),
+                        ),
+                    )
+                }
                 appendLog(
                     level = InspectorLogLevel.ERROR,
                     source = "PayloadSanitizer",
-                    message = "Superficie '${emission.surfaceId}' rifiutata (${emission.errorCode}): ${emission.reason}",
+                    message = "Superficie '$safeSurfaceLabel' rifiutata (${emission.errorCode}): ${emission.reason}",
                 )
                 val outcome = activeErrorReporter().reportAndResolve(
                     sessionId = _uiState.value.sessionId,
@@ -349,10 +501,11 @@ class SearchController(
         val sessionId = _uiState.value.sessionId
 
         for (rejected in rejectedComponents) {
+            val safeComponentLabel = rejected.componentId.ifBlank { "(blank)" }
             appendLog(
                 level = InspectorLogLevel.WARNING,
                 source = "PayloadSanitizer",
-                message = "Nodo '${rejected.componentId}' isolato (${rejected.errorCode}): ${rejected.reason}",
+                message = "Nodo '$safeComponentLabel' isolato (${rejected.errorCode}): ${rejected.reason}",
             )
             val outcome = reporter.reportAndResolve(
                 sessionId = sessionId,
@@ -364,7 +517,17 @@ class SearchController(
                 capabilities = capabilities,
             )
             syncErrorExchanges()
-            applyFallbackDecision(surfaceId, outcome.fallbackDecision)
+            if (surfaceId.isNotBlank() && rejected.componentId.isNotBlank()) {
+                applyFallbackDecision(surfaceId, outcome.fallbackDecision)
+            } else if (outcome.fallbackDecision is FallbackDecision.RenderSafeFallbackCard) {
+                val spec = (outcome.fallbackDecision as FallbackDecision.RenderSafeFallbackCard).spec
+                _uiState.update { state ->
+                    state.copy(
+                        fallbackCards = state.fallbackCards + spec,
+                        noticeMessage = spec.message,
+                    )
+                }
+            }
         }
     }
 
@@ -428,12 +591,10 @@ class SearchController(
     ) {
         when (decision) {
             is FallbackDecision.ApplyPatchedComponent -> {
-                processor.processMessage(
-                    A2uiWireBridge.toEngineMessage(
-                        A2uiWireEvent.UpdateComponents(
-                            surfaceId = surfaceId,
-                            components = listOf(decision.node),
-                        ),
+                sessionHost.processWireEvent(
+                    A2uiWireEvent.UpdateComponents(
+                        surfaceId = surfaceId,
+                        components = listOf(decision.node),
                     ),
                 )
                 appendLog(
@@ -447,11 +608,9 @@ class SearchController(
             }
 
             is FallbackDecision.RenderSafeFallbackCard -> {
-                processor.processMessage(
-                    A2uiWireBridge.buildFallbackPatchMessage(
-                        surfaceId = surfaceId,
-                        spec = decision.spec,
-                    ),
+                sessionHost.applySafeFallbackCard(
+                    surfaceId = surfaceId,
+                    spec = decision.spec,
                 )
                 appendLog(
                     level = InspectorLogLevel.SELF_CORRECTION,
@@ -479,8 +638,8 @@ class SearchController(
         val explicitConfirmed = (payload["explicitConfirmed"] as? JsonPrimitive)?.booleanOrNull ?: false
 
         if (!explicitConfirmed) return false
-        val slot = VisitTimeSlot.entries.firstOrNull { it.name == rawSlot } ?: return false
-        val mode = VisitMode.entries.firstOrNull { it.name == rawMode } ?: return false
+        val slot = enumValueOrNull<VisitTimeSlot>(rawSlot) ?: return false
+        val mode = enumValueOrNull<VisitMode>(rawMode) ?: return false
 
         val submission = VisitRequestSubmission(
             propertyId = propertyId,
@@ -492,33 +651,29 @@ class SearchController(
             notes = notes,
             explicitConfirmed = true,
         )
-        return ContractSchemaValidator.validateVisitSubmission(submission) is ValidationResult.Valid
+        return payloadSanitizer.validateVisitSubmission(submission) is ValidationResult.Valid
     }
 
     private fun mergeCriteriaFromPayload(
         current: SearchCriteria,
         payload: JsonObject,
     ): SearchCriteria {
-        val maxPriceEur = (payload["maxPriceEur"] as? JsonPrimitive)?.intOrNull
-        val minRooms = (payload["minRooms"] as? JsonPrimitive)?.intOrNull
-        val neighborhood = (payload["neighborhood"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-        val minSqm = (payload["minSqm"] as? JsonPrimitive)?.intOrNull
+        val maxPriceEur = (payload["maxPriceEur"] as? JsonPrimitive)?.intOrNull ?: current.maxPriceEur
+        val minRooms = (payload["minRooms"] as? JsonPrimitive)?.intOrNull ?: current.minRooms
+        val neighborhood = (payload["neighborhood"] as? JsonPrimitive)?.contentOrNull
+            ?.takeIf { it.isNotBlank() }
+            ?: current.neighborhood
+        val minSqm = (payload["minSqm"] as? JsonPrimitive)?.intOrNull ?: current.minSqm
         val energyClasses = (payload["energyClasses"] as? JsonArray)
-            ?.mapNotNull { el ->
-                val name = (el as? JsonPrimitive)?.contentOrNull
-                EnergyClass.entries.firstOrNull { it.name == name }
-            }
+            ?.mapNotNull { el -> enumValueOrNull<EnergyClass>((el as? JsonPrimitive)?.contentOrNull) }
             ?.toSet()
             ?: current.energyClasses
         val amenities = (payload["amenities"] as? JsonArray)
-            ?.mapNotNull { el ->
-                val name = (el as? JsonPrimitive)?.contentOrNull
-                Amenity.entries.firstOrNull { it.name == name }
-            }
+            ?.mapNotNull { el -> enumValueOrNull<Amenity>((el as? JsonPrimitive)?.contentOrNull) }
             ?.toSet()
             ?: current.amenities
         val sortBy = (payload["sortBy"] as? JsonPrimitive)?.contentOrNull
-            ?.let { raw -> SortOrder.entries.firstOrNull { it.name == raw } }
+            ?.let { raw -> enumValueOrNull<SortOrder>(raw) }
             ?: current.sortBy
 
         return current.copy(
@@ -533,7 +688,7 @@ class SearchController(
     }
 
     private fun activeErrorReporter(): UiErrorReporter = when (_uiState.value.inspector.streamMode) {
-        StreamSourceMode.LIVE_SSE -> liveErrorReporter
+        StreamSourceMode.LIVE_SSE -> activeLiveErrorReporter
         StreamSourceMode.OFFLINE_REPLAY -> offlineErrorReporter
     }
 
@@ -563,8 +718,32 @@ class SearchController(
         }
     }
 
+    private fun serializeCapabilities(mode: CatalogMode): String = runCatching {
+        prettyJson.encodeToString(ClientCapabilities.serializer(), mode.toClientCapabilities())
+    }.getOrElse { "{}" }
+
+    private fun toUserFriendlyErrorMessage(
+        throwable: Throwable,
+        mode: StreamSourceMode,
+    ): String = when {
+        throwable is A2uiNetworkException && throwable.statusCode != null ->
+            "Il server Live ha risposto con errore HTTP ${throwable.statusCode}. Controlla i dettagli nell'Inspector."
+
+        mode == StreamSourceMode.LIVE_SSE ->
+            "Server Live non raggiungibile. Verifica che :server sia avviato (o usa Offline Replay dall'Inspector)."
+
+        else ->
+            "Errore durante la lettura della fixture A2UI. Controlla i dettagli nell'Inspector."
+    }
+
+    private inline fun <reified T : Enum<T>> enumValueOrNull(rawName: String?): T? {
+        if (rawName.isNullOrBlank()) return null
+        return enumValues<T>().firstOrNull { it.name == rawName }
+    }
+
     companion object {
         private const val DEFAULT_SURFACE_ID = "nestscout-search-surface"
         private const val MAX_LOG_ENTRIES = 60
+        private const val MAX_RAW_FRAMES = 15
     }
 }
