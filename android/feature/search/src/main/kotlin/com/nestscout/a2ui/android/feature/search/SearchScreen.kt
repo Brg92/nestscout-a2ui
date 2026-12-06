@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nestscout.a2ui.android.core.catalog.components.common.CatalogRecompositionTracker
 import com.nestscout.a2ui.android.core.catalog.registry.CatalogMode
 import com.nestscout.a2ui.android.core.catalog.registry.NestScoutA2uiSurfaceHost
 import com.nestscout.a2ui.android.core.catalog.theme.NestScoutThemeTokens
@@ -57,6 +58,9 @@ fun SearchRoute(
         onReplayScenarioSelected = viewModel::selectReplayScenario,
         onClearInspectorLogs = viewModel::clearInspectorLogs,
         onSurfaceRecomposition = viewModel::recordSurfaceRecomposition,
+        recompositionTracker = viewModel.recompositionTracker,
+        onReplayDelaySelected = viewModel::setReplayDelayMillis,
+        onLiveBaseUrlApplied = viewModel::setLiveBaseUrl,
         modifier = modifier,
     )
 }
@@ -77,6 +81,9 @@ fun SearchScreen(
     onClearInspectorLogs: () -> Unit,
     onSurfaceRecomposition: () -> Unit,
     modifier: Modifier = Modifier,
+    recompositionTracker: CatalogRecompositionTracker? = null,
+    onReplayDelaySelected: (Long) -> Unit = {},
+    onLiveBaseUrlApplied: (String) -> Unit = {},
 ) {
     val spacing = NestScoutThemeTokens.spacing
 
@@ -197,6 +204,7 @@ fun SearchScreen(
 
             SearchSurfaceSection(
                 activeSurface = uiState.activeSurface,
+                recompositionTracker = recompositionTracker,
                 onSurfaceRecomposition = onSurfaceRecomposition,
                 onRunDefaultSearch = onSubmitSearch,
                 modifier = Modifier
@@ -218,6 +226,8 @@ fun SearchScreen(
                 onReplayScenarioSelected = onReplayScenarioSelected,
                 onClearLogs = onClearInspectorLogs,
                 onClose = onCloseInspector,
+                onReplayDelaySelected = onReplayDelaySelected,
+                onLiveBaseUrlApplied = onLiveBaseUrlApplied,
             )
         }
     }
@@ -226,6 +236,7 @@ fun SearchScreen(
 @Composable
 private fun SearchSurfaceSection(
     activeSurface: A2uiSurfaceModel?,
+    recompositionTracker: CatalogRecompositionTracker?,
     onSurfaceRecomposition: () -> Unit,
     onRunDefaultSearch: () -> Unit,
     modifier: Modifier = Modifier,
@@ -271,6 +282,7 @@ private fun SearchSurfaceSection(
         ) {
             NestScoutA2uiSurfaceHost(
                 surfaceModel = activeSurface,
+                recompositionTracker = recompositionTracker,
                 onRecomposition = onSurfaceRecomposition,
                 modifier = Modifier.fillMaxWidth(),
             )

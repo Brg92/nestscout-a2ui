@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import com.nestscout.a2ui.android.core.catalog.components.common.EnergyClassBadge
 import com.nestscout.a2ui.android.core.catalog.components.common.NestScoutActionNames
+import com.nestscout.a2ui.android.core.catalog.components.common.TrackCatalogRecomposition
 import com.nestscout.a2ui.android.core.catalog.components.common.dispatchNestScoutAction
 import com.nestscout.a2ui.android.core.catalog.theme.NestScoutThemeTokens
 import com.nestscout.a2ui.contract.catalog.ComparisonItemV1
@@ -45,6 +46,7 @@ fun PropertyComparisonTableV1(
     onRequestVisit: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    TrackCatalogRecomposition("ComparisonTableV1")
     val spacing = NestScoutThemeTokens.spacing
     val bounded = items.take(2)
 
@@ -116,6 +118,7 @@ fun PropertyComparisonTableV2(
     onRequestVisit: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    TrackCatalogRecomposition("ComparisonTableV2")
     val spacing = NestScoutThemeTokens.spacing
     val bounded = items.take(3)
 

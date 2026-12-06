@@ -1,7 +1,21 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use(::load)
+    }
+}
+val liveBaseUrl: String = (
+    localProps.getProperty("nestscout.liveBaseUrl")
+        ?: project.findProperty("nestscout.liveBaseUrl")?.toString()
+        ?: "http://10.0.2.2:8080"
+).replace("\"", "\\\"")
 
 android {
     namespace = "com.nestscout.a2ui.android.app"
@@ -19,6 +33,7 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "NESTSCOUT_LIVE_BASE_URL", "\"$liveBaseUrl\"")
     }
 
     buildTypes {
@@ -42,6 +57,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {

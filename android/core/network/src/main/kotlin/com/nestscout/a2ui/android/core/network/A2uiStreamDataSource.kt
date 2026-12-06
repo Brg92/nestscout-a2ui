@@ -10,17 +10,22 @@ import com.nestscout.a2ui.contract.protocol.UiStreamRequest
 import kotlinx.coroutines.flow.Flow
 
 sealed interface A2uiStreamEmission {
+    val sequenceNumber: Int
+    val rawPayload: String?
+
     data class WireFrame(
-        val sequenceNumber: Int,
+        override val sequenceNumber: Int,
         val event: A2uiWireEvent,
         val rejectedComponents: List<RejectedComponent> = emptyList(),
+        override val rawPayload: String? = null,
     ) : A2uiStreamEmission
 
     data class SurfaceRejected(
-        val sequenceNumber: Int,
+        override val sequenceNumber: Int,
         val surfaceId: String,
         val errorCode: UiErrorCode,
         val reason: String,
+        override val rawPayload: String? = null,
     ) : A2uiStreamEmission
 }
 
@@ -36,16 +41,19 @@ internal fun sanitizeToEmission(
     rawEvent: A2uiWireEvent,
     capabilities: ClientCapabilities,
     sanitizer: PayloadSanitizer,
+    rawPayload: String? = null,
 ): A2uiStreamEmission = when (val outcome = sanitizer.sanitizeWireEvent(rawEvent, capabilities)) {
     is WireEventSanitizationResult.Accepted -> A2uiStreamEmission.WireFrame(
         sequenceNumber = sequenceNumber,
         event = outcome.event,
+        rawPayload = rawPayload,
     )
 
     is WireEventSanitizationResult.PartiallyAccepted -> A2uiStreamEmission.WireFrame(
         sequenceNumber = sequenceNumber,
         event = outcome.sanitizedEvent,
         rejectedComponents = outcome.rejectedComponents,
+        rawPayload = rawPayload,
     )
 
     is WireEventSanitizationResult.RejectedSurface -> A2uiStreamEmission.SurfaceRejected(
@@ -53,5 +61,6 @@ internal fun sanitizeToEmission(
         surfaceId = outcome.surfaceId,
         errorCode = outcome.errorCode,
         reason = outcome.reason,
+        rawPayload = rawPayload,
     )
 }

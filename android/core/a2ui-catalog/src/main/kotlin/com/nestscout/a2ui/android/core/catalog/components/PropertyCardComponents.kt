@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.nestscout.a2ui.android.core.catalog.components.common.EnergyClassBadge
 import com.nestscout.a2ui.android.core.catalog.components.common.NestScoutActionNames
 import com.nestscout.a2ui.android.core.catalog.components.common.SkeletonBlock
+import com.nestscout.a2ui.android.core.catalog.components.common.TrackCatalogRecomposition
 import com.nestscout.a2ui.android.core.catalog.components.common.VerifiedPropertyImage
 import com.nestscout.a2ui.android.core.catalog.components.common.dispatchNestScoutAction
 import com.nestscout.a2ui.android.core.catalog.theme.NestScoutThemeTokens
@@ -52,6 +53,7 @@ fun PropertyCardV1(
     onUnsafeUrlBlocked: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    TrackCatalogRecomposition("PropertyCardV1:$propertyId")
     val spacing = NestScoutThemeTokens.spacing
 
     Card(
@@ -151,6 +153,7 @@ fun PropertyCardV2(
     onUnsafeUrlBlocked: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    TrackCatalogRecomposition("PropertyCardV1:$propertyId")
     val spacing = NestScoutThemeTokens.spacing
 
     Card(

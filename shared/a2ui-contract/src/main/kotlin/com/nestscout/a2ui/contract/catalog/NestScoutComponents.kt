@@ -144,3 +144,12 @@ data class VisitRequestFormV2Props(
     val statusBinding: DataBindingPath,
     val agencyNote: String? = null,
 )
+
+/**
+ * Minimal example v2 component demonstrating how to extend the NestScout A2UI catalog.
+ */
+@Serializable
+data class NeighborhoodChipV2Props(
+    val name: String,
+    val selectedBinding: DataBindingPath,
+)

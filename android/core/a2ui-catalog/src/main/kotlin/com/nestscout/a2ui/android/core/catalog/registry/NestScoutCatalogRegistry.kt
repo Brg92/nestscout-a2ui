@@ -15,6 +15,7 @@ import androidx.compose.material3.a2ui.catalog.MaterialA2uiBasicCatalogV1Default
 import androidx.compose.material3.a2ui.catalog.materialA2uiBasicCatalogV1
 import com.nestscout.a2ui.android.core.catalog.components.FilterRefineSheetV1A2uiComponent
 import com.nestscout.a2ui.android.core.catalog.components.FilterRefineSheetV2A2uiComponent
+import com.nestscout.a2ui.android.core.catalog.components.NeighborhoodChipV2A2uiComponent
 import com.nestscout.a2ui.android.core.catalog.components.PropertyCardV1A2uiComponent
 import com.nestscout.a2ui.android.core.catalog.components.PropertyCardV2A2uiComponent
 import com.nestscout.a2ui.android.core.catalog.components.PropertyComparisonTableV1A2uiComponent
@@ -22,6 +23,7 @@ import com.nestscout.a2ui.android.core.catalog.components.PropertyComparisonTabl
 import com.nestscout.a2ui.android.core.catalog.components.VisitRequestFormV1A2uiComponent
 import com.nestscout.a2ui.android.core.catalog.components.VisitRequestFormV2A2uiComponent
 import com.nestscout.a2ui.android.core.catalog.components.common.VerifiedPropertyImage
+import com.nestscout.a2ui.android.core.security.ExternalUrlAllowlist
 import com.nestscout.a2ui.android.core.security.ImageUrlAllowlist
 import com.nestscout.a2ui.contract.protocol.A2uiCatalogIds
 import com.nestscout.a2ui.contract.protocol.ClientCapabilities
@@ -66,11 +68,12 @@ class NestScoutCatalogRegistry(
     private val v1Components: List<A2uiComponent> = DEFAULT_V1_COMPONENTS,
     private val v2Components: List<A2uiComponent> = DEFAULT_V2_COMPONENTS,
     private val urlAllowlist: ImageUrlAllowlist = ImageUrlAllowlist(),
+    private val externalUrlAllowlist: ExternalUrlAllowlist = ExternalUrlAllowlist(),
     private val onAllowedExternalUrlRequested: ((String) -> Unit)? = null,
 ) {
     private val guardedFunctions = object : A2uiBasicCatalogV1.Functions {
         override fun openUrl(url: String, executionContext: A2uiExecutionContext) {
-            urlAllowlist.sanitizeOrNull(url)?.let { safeUrl ->
+            externalUrlAllowlist.sanitizeOrNull(url)?.let { safeUrl ->
                 onAllowedExternalUrlRequested?.invoke(safeUrl)
             }
         }
@@ -155,6 +158,7 @@ class NestScoutCatalogRegistry(
             PropertyComparisonTableV2A2uiComponent,
             FilterRefineSheetV2A2uiComponent,
             VisitRequestFormV2A2uiComponent,
+            NeighborhoodChipV2A2uiComponent,
         )
     }
 }

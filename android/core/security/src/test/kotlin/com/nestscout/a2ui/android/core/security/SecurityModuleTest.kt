@@ -259,4 +259,64 @@ class SecurityModuleTest {
         )
         assertEquals(UiErrorCode.UNSAFE_URL_BLOCKED, rejectedPatchDecision.spec.errorCode)
     }
+
+    @Test
+    fun `PayloadSanitizer enforces recursive binding paths, basic component validation, DataModel limits, and ExternalUrlAllowlist`() {
+        val externalAllowlist = ExternalUrlAllowlist()
+        assertIs<ClientUrlValidationResult.Allowed>(externalAllowlist.validate("https://nestscout.example/guide"))
+        assertIs<ClientUrlValidationResult.Blocked>(externalAllowlist.validate("https://images.unsplash.com/photo.jpg"))
+
+        // C1: nested binding path traversal inside array/object
+        val nestedBadBinding = A2uiComponentNode(
+            id = "btn-1",
+            component = mapOf(
+                "Button" to buildJsonObject {
+                    put(
+                        "action",
+                        buildJsonObject {
+                            put("name", JsonPrimitive("refine"))
+                            put(
+                                "context",
+                                buildJsonObject {
+                                    put("filterBinding", buildJsonObject { put("path", JsonPrimitive("/../secret")) })
+                                },
+                            )
+                        },
+                    )
+                },
+            ),
+        )
+        val badBindingRes = assertIs<NodeSanitizationResult.Rejected>(sanitizer.inspectNode(nestedBadBinding))
+        assertEquals(UiErrorCode.INVALID_DATA_BINDING, badBindingRes.rejected.errorCode)
+
+        // C2: basic component openUrl must satisfy ExternalUrlAllowlist
+        val unsafeOpenUrl = A2uiComponentNode(
+            id = "btn-evil",
+            component = mapOf(
+                "Button" to buildJsonObject {
+                    put(
+                        "action",
+                        buildJsonObject {
+                            put("openUrl", JsonPrimitive("https://evil.example/phish"))
+                        },
+                    )
+                },
+            ),
+        )
+        val unsafeOpenUrlRes = assertIs<NodeSanitizationResult.Rejected>(sanitizer.inspectNode(unsafeOpenUrl))
+        assertEquals(UiErrorCode.UNSAFE_URL_BLOCKED, unsafeOpenUrlRes.rejected.errorCode)
+
+        // C3: UpdateDataModel contents depth limit
+        var deepObj = buildJsonObject { put("leaf", JsonPrimitive("ok")) }
+        repeat(PayloadSanitizer.MAX_DATA_MODEL_DEPTH + 2) { idx ->
+            deepObj = buildJsonObject { put("lvl$idx", deepObj) }
+        }
+        val deepEvent = A2uiWireEvent.UpdateDataModel(
+            surfaceId = "surf-1",
+            path = "/",
+            contents = deepObj,
+        )
+        val deepRes = assertIs<WireEventSanitizationResult.RejectedSurface>(sanitizer.sanitizeWireEvent(deepEvent))
+        assertEquals(UiErrorCode.SCHEMA_VALIDATION_FAILED, deepRes.errorCode)
+    }
 }

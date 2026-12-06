@@ -306,7 +306,7 @@ class NestScoutComponentsUiTest {
         onNodeWithTag("visit-submit-button").performScrollTo().assertIsNotEnabled()
         assertTrue(controller.outboundEvents.isEmpty(), "Submit must remain blocked while explicitConfirmed is false")
 
-        onNodeWithTag("visit-explicit-confirm-checkbox").performScrollTo().performClick()
+        onNodeWithTag("visit-explicit-confirm-row").performScrollTo().performClick()
         controller.waitForIdle()
         waitForIdle()
 

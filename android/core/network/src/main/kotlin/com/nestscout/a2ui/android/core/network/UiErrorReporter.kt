@@ -18,6 +18,7 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
@@ -33,7 +34,7 @@ fun interface UiErrorTransport {
 
 class KtorUiErrorTransport(
     private val config: NetworkEndpointConfig = NetworkEndpointConfig(),
-    private val httpClient: HttpClient = KtorSseDataSource.createDefaultSseHttpClient(config),
+    private val httpClient: HttpClient = KtorSseDataSource.createDefaultHttpClient(config),
 ) : UiErrorTransport {
     override suspend fun submit(report: UiErrorReport): UiErrorResolution {
         val response = httpClient.post(config.errorEndpointUrl) {
@@ -165,11 +166,43 @@ class UiErrorReporter(
         message: String,
         capabilities: ClientCapabilities = ClientCapabilities(),
     ): ErrorReportOutcome {
-        require(sessionId.isNotBlank()) { "sessionId must not be blank" }
-        require(surfaceId.isNotBlank()) { "surfaceId must not be blank" }
-        require(componentId.isNotBlank()) { "componentId must not be blank" }
+        val safeSessionId = sessionId.trim().ifBlank { PLACEHOLDER_SESSION_ID }
+        val safeSurfaceId = surfaceId.trim().ifBlank { PLACEHOLDER_SURFACE_ID }
+        val safeComponentId = componentId.trim().ifBlank { PLACEHOLDER_COMPONENT_ID }
 
-        val counterKey = "${turnPrefix(sessionId, surfaceId)}|$componentId"
+        if (surfaceId.isBlank() || componentId.isBlank() || sessionId.isBlank()) {
+            val localOnly = UiErrorResolution(
+                accepted = false,
+                strategy = CorrectionStrategy.ABORT_RETRY_BUDGET_EXCEEDED,
+                patchPayload = null,
+                fallbackMessage = "Frame malformato isolato localmente ($message).",
+            )
+            val decision = FallbackDecision.RenderSafeFallbackCard(
+                fallbackPolicy.immediateFallback(
+                    componentId = safeComponentId,
+                    errorCode = errorCode,
+                    reason = localOnly.fallbackMessage,
+                    retryExhausted = false,
+                ),
+            )
+            recordHistory(
+                sessionId = safeSessionId,
+                surfaceId = safeSurfaceId,
+                componentId = safeComponentId,
+                attempt = 0,
+                errorCode = errorCode,
+                strategy = localOnly.strategy,
+                shortCircuited = true,
+            )
+            return ErrorReportOutcome(
+                attempt = 0,
+                resolution = localOnly,
+                fallbackDecision = decision,
+                shortCircuitedByClient = true,
+            )
+        }
+
+        val counterKey = "${turnPrefix(safeSessionId, safeSurfaceId)}|$safeComponentId"
         val attempt = attemptCounters
             .computeIfAbsent(counterKey) { AtomicInteger(0) }
             .incrementAndGet()
@@ -216,6 +249,8 @@ class UiErrorReporter(
 
         val resolution = try {
             transport.submit(report)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             UiErrorResolution(
                 accepted = false,
@@ -277,5 +312,8 @@ class UiErrorReporter(
 
     companion object {
         private const val MAX_HISTORY_ENTRIES = 50
+        private const val PLACEHOLDER_SESSION_ID = "(blank-session)"
+        private const val PLACEHOLDER_SURFACE_ID = "(blank-surface)"
+        private const val PLACEHOLDER_COMPONENT_ID = "(blank-component)"
     }
 }

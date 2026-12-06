@@ -3,6 +3,7 @@ package com.nestscout.a2ui.android.feature.search
 import androidx.a2ui.model.processor.A2uiSurfaceModel
 import com.nestscout.a2ui.android.core.catalog.registry.CatalogMode
 import com.nestscout.a2ui.android.core.network.ErrorExchangeRecord
+import com.nestscout.a2ui.android.core.network.NetworkEndpointConfig
 import com.nestscout.a2ui.android.core.network.ReplayScenario
 import com.nestscout.a2ui.android.core.security.SafeFallbackCardSpec
 import com.nestscout.a2ui.contract.domain.SearchCriteria
@@ -26,6 +27,14 @@ data class InspectorLogEntry(
     val message: String,
 )
 
+data class InspectorFrameRecord(
+    val sequenceNumber: Int,
+    val eventType: String,
+    val rawJson: String,
+    val sanitizedSummary: String,
+    val strippedNodes: List<String> = emptyList(),
+)
+
 enum class SearchQuickPreset(
     val label: String,
     val query: String,
@@ -35,16 +44,23 @@ enum class SearchQuickPreset(
     COMPARE("Confronta", "Confronta bilocali Isola e Porta Romana", ReplayScenario.COMPARISON_V2),
     FILTERS("Filtra", "Filtra bilocali con terrazzo e metro", ReplayScenario.FILTER_REFINE_V2),
     VISIT("Visita", "Prenota visita per apt-01", ReplayScenario.VISIT_REQUEST_V2),
+    ATTACK("Attacco", "Test quarantena nodi malformati", ReplayScenario.MALFORMED_ATTACK_V2),
 }
 
 data class InspectorState(
     val catalogMode: CatalogMode = CatalogMode.V1_AND_V2,
     val streamMode: StreamSourceMode = StreamSourceMode.OFFLINE_REPLAY,
     val selectedReplayScenario: ReplayScenario? = null,
+    val replayDelayMillis: Long = 0L,
+    val liveBaseUrl: String = NetworkEndpointConfig.DEFAULT_EMULATOR_BASE_URL,
     val recompositionCount: Int = 0,
+    val componentRecompositions: Map<String, Int> = emptyMap(),
     val framesReceived: Int = 0,
     val rejectedComponentsCount: Int = 0,
     val errorExchanges: List<ErrorExchangeRecord> = emptyList(),
+    val rawFrames: List<InspectorFrameRecord> = emptyList(),
+    val liveDataModelJson: String = "{}",
+    val serializedCapabilitiesJson: String = "{}",
     val logs: List<InspectorLogEntry> = emptyList(),
 )
 

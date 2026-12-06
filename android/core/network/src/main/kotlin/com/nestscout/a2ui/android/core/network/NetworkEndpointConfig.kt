@@ -15,10 +15,12 @@ internal val NetworkJson: Json = Json {
 data class NetworkEndpointConfig(
     val baseUrl: String = DEFAULT_EMULATOR_BASE_URL,
     val requestTimeoutMillis: Long = DEFAULT_REQUEST_TIMEOUT_MS,
+    val sseSocketTimeoutMillis: Long = DEFAULT_SSE_SOCKET_TIMEOUT_MS,
 ) {
     init {
         require(baseUrl.isNotBlank()) { "baseUrl must not be blank" }
         require(requestTimeoutMillis > 0) { "requestTimeoutMillis must be positive" }
+        require(sseSocketTimeoutMillis > 0) { "sseSocketTimeoutMillis must be positive" }
     }
 
     val normalizedBaseUrl: String = baseUrl.trimEnd('/')
@@ -28,6 +30,7 @@ data class NetworkEndpointConfig(
     companion object {
         const val DEFAULT_EMULATOR_BASE_URL = "http://10.0.2.2:8080"
         const val DEFAULT_REQUEST_TIMEOUT_MS = 30_000L
+        const val DEFAULT_SSE_SOCKET_TIMEOUT_MS = 60_000L
     }
 }
 

@@ -12,23 +12,40 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nestscout.a2ui.android.core.catalog.registry.CatalogMode
 import com.nestscout.a2ui.android.core.catalog.theme.NestScoutThemeTokens
 import com.nestscout.a2ui.android.core.network.ReplayScenario
+
+private enum class InspectorDetailTab(val label: String) {
+    LOGS("Log"),
+    RAW_FRAMES("Frame grezzi"),
+    DATA_MODEL("Data Model"),
+    CAPABILITIES("Capabilities"),
+}
+
+private val REPLAY_SPEED_OPTIONS_MS = listOf(0L, 250L, 700L)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -41,13 +58,18 @@ fun A2uiInspectorPanel(
     onClearLogs: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onReplayDelaySelected: (Long) -> Unit = {},
+    onLiveBaseUrlApplied: (String) -> Unit = {},
 ) {
     val spacing = NestScoutThemeTokens.spacing
+    var activeTab by remember { mutableStateOf(InspectorDetailTab.LOGS) }
+    var urlDraft by remember(inspector.liveBaseUrl) { mutableStateOf(inspector.liveBaseUrl) }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(spacing.sm),
         modifier = modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = spacing.md, vertical = spacing.sm)
             .testTag("a2ui-inspector-panel"),
     ) {
@@ -63,7 +85,7 @@ fun A2uiInspectorPanel(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Capability negotiation, sorgente stream & telemetria",
+                    text = "Capability negotiation, frame grezzi, data model & telemetria",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -149,6 +171,45 @@ fun A2uiInspectorPanel(
                     )
                 }
             }
+
+            Text(
+                text = "Velocità replay (skeleton -> hydrate)",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                REPLAY_SPEED_OPTIONS_MS.forEach { delayMs ->
+                    FilterChip(
+                        selected = inspector.replayDelayMillis == delayMs,
+                        onClick = { onReplayDelaySelected(delayMs) },
+                        label = { Text(if (delayMs == 0L) "Istantaneo" else "${delayMs}ms") },
+                        modifier = Modifier.testTag("inspector-speed-$delayMs"),
+                    )
+                }
+            }
+        } else {
+            Text(
+                text = "Server Live URL",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedTextField(
+                    value = urlDraft,
+                    onValueChange = { urlDraft = it },
+                    singleLine = true,
+                    label = { Text("Base URL") },
+                    modifier = Modifier.weight(1f).testTag("inspector-live-url-input"),
+                )
+                Button(
+                    onClick = { onLiveBaseUrlApplied(urlDraft) },
+                    modifier = Modifier.testTag("inspector-live-url-apply"),
+                ) {
+                    Text("Applica")
+                }
+            }
         }
 
         Row(
@@ -161,7 +222,7 @@ fun A2uiInspectorPanel(
                 modifier = Modifier.weight(1f).testTag("inspector-frames-count"),
             )
             MetricTile(
-                label = "Ricomposizioni",
+                label = "Render host",
                 value = recompositionCount.toString(),
                 modifier = Modifier.weight(1f).testTag("inspector-recomposition-count"),
             )
@@ -172,48 +233,201 @@ fun A2uiInspectorPanel(
             )
         }
 
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = "Log validazione & self-correction (${inspector.logs.size})",
-                style = MaterialTheme.typography.labelLarge,
-            )
-            TextButton(
-                onClick = onClearLogs,
-                modifier = Modifier.testTag("inspector-clear-logs"),
-            ) {
-                Text("Pulisci")
-            }
-        }
-
-        if (inspector.logs.isEmpty()) {
+        if (inspector.componentRecompositions.isNotEmpty()) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().testTag("inspector-component-recompositions"),
             ) {
-                Text(
-                    text = "Nessun evento registrato. Avvia una ricerca per ispezionare il flusso A2UI.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(spacing.xxs),
                     modifier = Modifier.padding(spacing.sm),
-                )
-            }
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(spacing.xxs),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 220.dp)
-                    .testTag("inspector-log-list"),
-            ) {
-                items(inspector.logs, key = { it.id }) { entry ->
-                    InspectorLogRow(entry = entry)
+                ) {
+                    Text(
+                        text = "Ricomposizioni per componente",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    inspector.componentRecompositions.forEach { (componentKey, count) ->
+                        Text(
+                            text = "• $componentKey: $count",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
                 }
             }
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
+            InspectorDetailTab.entries.forEach { tab ->
+                FilterChip(
+                    selected = activeTab == tab,
+                    onClick = { activeTab = tab },
+                    label = {
+                        val suffix = when (tab) {
+                            InspectorDetailTab.LOGS -> " (${inspector.logs.size})"
+                            InspectorDetailTab.RAW_FRAMES -> " (${inspector.rawFrames.size})"
+                            else -> ""
+                        }
+                        Text("${tab.label}$suffix")
+                    },
+                    modifier = Modifier.testTag("inspector-tab-${tab.name}"),
+                )
+            }
+        }
+
+        when (activeTab) {
+            InspectorDetailTab.LOGS -> {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Log validazione & self-correction",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    TextButton(
+                        onClick = onClearLogs,
+                        modifier = Modifier.testTag("inspector-clear-logs"),
+                    ) {
+                        Text("Pulisci")
+                    }
+                }
+                if (inspector.logs.isEmpty()) {
+                    EmptyInspectorCard("Nessun evento registrato. Avvia una ricerca per ispezionare il flusso A2UI.")
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .testTag("inspector-log-list"),
+                    ) {
+                        items(inspector.logs, key = { it.id }) { entry ->
+                            InspectorLogRow(entry = entry)
+                        }
+                    }
+                }
+            }
+
+            InspectorDetailTab.RAW_FRAMES -> {
+                if (inspector.rawFrames.isEmpty()) {
+                    EmptyInspectorCard("Nessun frame ricevuto nello stream corrente.")
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                            .testTag("inspector-raw-frames-list"),
+                    ) {
+                        items(inspector.rawFrames, key = { it.sequenceNumber }) { frame ->
+                            InspectorRawFrameCard(frame = frame)
+                        }
+                    }
+                }
+            }
+
+            InspectorDetailTab.DATA_MODEL -> {
+                MonospaceCodeCard(
+                    title = "Data Model attivo (JSON)",
+                    content = inspector.liveDataModelJson,
+                    testTag = "inspector-data-model-json",
+                )
+            }
+
+            InspectorDetailTab.CAPABILITIES -> {
+                MonospaceCodeCard(
+                    title = "ClientCapabilities negoziate",
+                    content = inspector.serializedCapabilitiesJson,
+                    testTag = "inspector-capabilities-json",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyInspectorCard(message: String) {
+    val spacing = NestScoutThemeTokens.spacing
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(spacing.sm),
+        )
+    }
+}
+
+@Composable
+private fun MonospaceCodeCard(
+    title: String,
+    content: String,
+    testTag: String,
+) {
+    val spacing = NestScoutThemeTokens.spacing
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth().testTag(testTag),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+            modifier = Modifier.padding(spacing.sm),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = content,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InspectorRawFrameCard(frame: InspectorFrameRecord) {
+    val spacing = NestScoutThemeTokens.spacing
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+            modifier = Modifier.padding(spacing.xs),
+        ) {
+            Text(
+                text = "#${frame.sequenceNumber} ${frame.eventType} — ${frame.sanitizedSummary}",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (frame.strippedNodes.isNotEmpty()) {
+                Text(
+                    text = "Rimossi: ${frame.strippedNodes.joinToString(", ")}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Text(
+                text = frame.rawJson.take(400),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+            )
         }
     }
 }
