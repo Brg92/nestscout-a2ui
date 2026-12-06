@@ -3,13 +3,26 @@ package com.nestscout.a2ui.android.core.catalog.components
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.nestscout.a2ui.android.core.catalog.components.common.AccentPill
+import com.nestscout.a2ui.android.core.catalog.components.common.EmojiSectionLabel
+import com.nestscout.a2ui.android.core.catalog.components.common.EnergyClassBadge
+import com.nestscout.a2ui.android.core.catalog.components.common.MatchScoreRing
+import com.nestscout.a2ui.android.core.catalog.components.common.NestScoutMascot
 import com.nestscout.a2ui.android.core.catalog.components.common.SafeComponentFallbackCard
+import com.nestscout.a2ui.android.core.catalog.components.common.VerifiedPropertyImage
 import com.nestscout.a2ui.android.core.catalog.theme.NestScoutTheme
+import com.nestscout.a2ui.android.core.catalog.theme.NestScoutThemeTokens
 import com.nestscout.a2ui.android.core.security.SafeFallbackCardSpec
 import com.nestscout.a2ui.contract.catalog.ComparisonItemV1
 import com.nestscout.a2ui.contract.catalog.ComparisonItemV2
@@ -189,5 +202,124 @@ private fun SafeFallbackCardPreview() {
             ),
             modifier = Modifier.padding(12.dp),
         )
+    }
+}
+
+@Preview(showBackground = true, name = "FilterRefineSheet V1")
+@Composable
+private fun FilterRefineSheetV1Preview() {
+    NestScoutTheme {
+        FilterRefineSheetV1(
+            availableNeighborhoods = listOf("Isola", "Porta Romana", "Navigli"),
+            selectedMaxPriceEur = 1500,
+            selectedMinRooms = 2,
+            selectedNeighborhood = "Isola",
+            onMaxPriceChanged = {},
+            onMinRoomsChanged = {},
+            onNeighborhoodChanged = {},
+            onApplyFilters = {},
+            modifier = Modifier.padding(12.dp),
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "VisitRequestForm V1")
+@Composable
+private fun VisitRequestFormV1Preview() {
+    NestScoutTheme {
+        VisitRequestFormV1(
+            propertyId = "apt-01",
+            propertyTitle = "Bilocale Isola",
+            availableDates = listOf("2026-12-05", "2026-12-09"),
+            selectedDate = "2026-12-05",
+            selectedTimeSlot = VisitTimeSlot.MORNING,
+            visitorName = "Mario Rossi",
+            visitorEmail = "mario@example.com",
+            notes = "Preferibilmente ore 10:00",
+            explicitConfirmed = true,
+            onDateSelected = {},
+            onTimeSlotSelected = {},
+            onVisitorNameChanged = {},
+            onVisitorEmailChanged = {},
+            onNotesChanged = {},
+            onExplicitConfirmedChanged = {},
+            onConfirmedSubmit = {},
+            modifier = Modifier.padding(12.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Preview(showBackground = true, name = "EnergyClass Badges Light")
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "EnergyClass Badges Dark")
+@Composable
+private fun EnergyClassBadgesPreview() {
+    NestScoutTheme {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(12.dp),
+        ) {
+            EnergyClass.entries.forEach { energyClass ->
+                EnergyClassBadge(energyClass = energyClass)
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "VerifiedPropertyImage States")
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "VerifiedPropertyImage States Dark")
+@Composable
+private fun VerifiedPropertyImageStatesPreview() {
+    NestScoutTheme {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(12.dp),
+        ) {
+            VerifiedPropertyImage(
+                imageUrl = "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688",
+                contentDescription = "Loading skeleton state",
+                isLoading = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(100.dp),
+            )
+            VerifiedPropertyImage(
+                imageUrl = "http://192.168.1.1/unsafe.jpg",
+                contentDescription = "Blocked host state",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(100.dp),
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "Playful Primitives Light")
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Playful Primitives Dark")
+@Composable
+private fun PlayfulPrimitivesPreview() {
+    NestScoutTheme(animatedSkeletons = false) {
+        val accents = NestScoutThemeTokens.accents
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(12.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                NestScoutMascot()
+                MatchScoreRing(score = 94)
+                MatchScoreRing(score = 76)
+                MatchScoreRing(score = 55)
+            }
+            EmojiSectionLabel(emoji = "✨", text = "Pills & Accents")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AccentPill(text = "Mint", emoji = "🌿", containerColor = accents.mint, contentColor = accents.onMint)
+                AccentPill(text = "Coral", emoji = "🏡", containerColor = accents.coral, contentColor = accents.onCoral)
+                AccentPill(text = "Sun", emoji = "📍", containerColor = accents.sun, contentColor = accents.onSun)
+            }
+        }
     }
 }
