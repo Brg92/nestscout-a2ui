@@ -80,7 +80,7 @@ class SearchScreenUiTest {
             }
 
             onNodeWithTag("search-empty-state").performScrollTo().assertIsDisplayed()
-            onNodeWithTag("search-submit-button").performClick()
+            onNodeWithTag("search-submit-button").performScrollTo().performClick()
             waitForIdle()
 
             assertNull(controller.uiState.value.errorMessage)
