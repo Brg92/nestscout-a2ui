@@ -110,3 +110,8 @@ Connect a physical Android device or emulator (API 28+) and run `:android:benchm
 - [ADR 001 — A2UI Contract & Capability Negotiation](docs/adr/001-a2ui-contract-and-capability-negotiation.md)
 - [ADR 002 — Grounding & Client Security Boundary](docs/adr/002-grounding-and-client-security-boundary.md)
 - [ADR 003 — SSE, Offline Replay & Self-Correction](docs/adr/003-sse-offline-replay-and-self-correction.md)
+
+---
+
+## License
+Licensed under the [Apache License, Version 2.0](LICENSE).
