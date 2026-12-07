@@ -1,6 +1,7 @@
 package com.nestscout.a2ui.android.core.catalog.components.common
 
 import android.content.Context
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +25,7 @@ import com.nestscout.a2ui.android.core.security.ClientUrlValidationResult
 import com.nestscout.a2ui.android.core.security.ImageUrlAllowlist
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
-import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.plugin
 import io.ktor.client.request.HttpRequestBuilder
@@ -91,7 +92,14 @@ fun VerifiedPropertyImage(
                         modifier = Modifier.fillMaxSize(),
                     )
                 },
-                error = {
+                error = { state ->
+                    LaunchedEffect(imageUrl, state.result.throwable) {
+                        Log.w(
+                            "VerifiedPropertyImage",
+                            "Failed to load image: $imageUrl",
+                            state.result.throwable,
+                        )
+                    }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -129,7 +137,7 @@ fun createGuardedImageLoader(
  */
 fun createGuardedImageHttpClient(
     allowlist: ImageUrlAllowlist,
-    engine: HttpClientEngine = CIO.create(),
+    engine: HttpClientEngine = OkHttp.create(),
     maxRedirects: Int = 3,
 ): HttpClient {
     val client = HttpClient(engine) {
